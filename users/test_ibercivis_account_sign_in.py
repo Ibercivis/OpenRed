@@ -281,6 +281,11 @@ class TheAccountItCreates(SignInCase):
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
 
+    def test_it_is_named_from_the_address(self):
+        # Not 'user': the service sends no given name, which is the first of the
+        # candidates allauth offers for the username.
+        self.assertEqual(self.arrival().username, 'arrival')
+
     def test_it_is_keyed_by_the_identifier(self):
         user = self.arrival()
 

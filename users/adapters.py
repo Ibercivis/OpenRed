@@ -19,11 +19,14 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
         """
         Generates a unique username from the email address.
         """
-        # The email address is the base for the username
-        if txts and len(txts) > 0:
-            base_username = txts[0].split('@')[0]  # The part before the @
-        else:
-            base_username = 'user'
+        # The first candidate carrying anything, which is the address wherever
+        # this project asks for one itself. allauth offers five -- first name,
+        # last name, address, username, and 'user' last of all -- and reading
+        # only the first named every account from a provider that sends no given
+        # name 'user', then 'user_1'. The Ibercivis account sends none by design
+        # and a Google account need not have one.
+        base_username = next((txt for txt in txts or () if txt), 'user')
+        base_username = base_username.split('@')[0]  # The part before the @
         
         # Strip the special characters
         base_username = re.sub(r'[^\w]', '', base_username).lower()
