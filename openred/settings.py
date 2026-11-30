@@ -245,7 +245,7 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework.authentication.TokenAuthentication',
     ] + (
-        ['rest_framework.authentication.SessionAuthentication']  # Para el browsable API
+        ['rest_framework.authentication.SessionAuthentication']  # For the browsable API
         if ENABLE_SESSION_AUTH else []
     ),
     'DEFAULT_PERMISSION_CLASSES': [
