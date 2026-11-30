@@ -225,6 +225,22 @@ class RefusingTheIdToken(SignInCase):
         # so the refusal is what keeps this a 400 rather than a 500.
         self.assert_refused(self.sign_in(an_id_token(sub=None)))
 
+    def test_a_refusal_says_in_the_log_what_the_answer_does_not(self):
+        # The answer is the same 400 whatever failed, so this is where an
+        # operator finds out which.
+        with self.assertLogs('users.ibercivis_account', 'WARNING') as logged:
+            self.assert_refused(self.sign_in(an_id_token(iss='http://impostor.test/realms/citsci')))
+
+        self.assertIn('Invalid id_token', '\n'.join(logged.output))
+
+    def test_the_log_carries_neither_the_code_nor_the_verifier(self):
+        with self.assertLogs('users.ibercivis_account', 'WARNING') as logged:
+            self.sign_in(an_id_token(key=A_KEY_THE_SERVICE_NEVER_HAD))
+
+        said = '\n'.join(logged.output)
+        self.assertNotIn('an-authorization-code', said)
+        self.assertNotIn('the-verifier', said)
+
     def test_an_answer_with_no_id_token_in_it_is_refused(self):
         # What a client not registered for the `openid` scope gets back, and what
         # something that is not this service might answer. There is nothing to
@@ -318,6 +334,12 @@ class AnAddressAlreadyInUse(SignInCase):
 
         self.assertEqual(list(User.objects.values_list('username', flat=True)), ['veteran'])
         self.assertFalse(SocialAccount.objects.exists())
+
+    def test_it_says_nothing_in_the_log(self):
+        # The only refusal that is nobody's fault, and the only one holding an
+        # address somebody owns. The others are logged; this one is not.
+        with self.assertNoLogs('users.ibercivis_account', 'WARNING'):
+            self.sign_in()
 
     def test_the_existing_account_still_signs_in_with_its_password(self):
         self.sign_in()

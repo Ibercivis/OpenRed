@@ -28,6 +28,7 @@ neither does on its own, and nothing more:
   makes itself, with its own secret.
 """
 import functools
+import logging
 
 from allauth.socialaccount.internal.jwtkit import lookup_kid_jwk, verify_and_decode
 from allauth.socialaccount.models import SocialApp
@@ -39,6 +40,15 @@ from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
+
+
+# Every refusal below answers the same way whatever caused it, which leaves an
+# operator nothing to read: a client secret the service no longer holds, a clock
+# that has drifted, an issuer that is not the one configured and a JWKS that
+# could not be fetched all look like one 400. The reason is logged instead.
+# Never the code or the token, and not the address either, which is the one
+# refusal that is somebody's own business rather than a fault of the deployment.
+logger = logging.getLogger(__name__)
 
 
 # dj-rest-auth's own message, so it translates the same way.
@@ -124,6 +134,7 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
         except OAuth2Error as refused:
             # An ID token that fails its checks: signature, issuer, audience, expiry.
             # dj-rest-auth lets this one through as a server error.
+            logger.warning('Ibercivis account sign-in refused: %s', refused)
             raise serializers.ValidationError(_('Incorrect value')) from refused
         except serializers.ValidationError as refused:
             # Somebody here already holds the address. dj-rest-auth refuses it in a
@@ -131,6 +142,9 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             # this refusal from the others whatever language it is in.
             if ADDRESS_IN_USE in [str(message) for message in refused.detail]:
                 raise serializers.ValidationError({'email': [ADDRESS_IN_USE]}) from refused
+            # Everything else dj-rest-auth refuses on its own, the token request
+            # among it, where the message says nothing about which half failed.
+            logger.warning('Ibercivis account sign-in refused: %s', refused.detail)
             raise
 
 
