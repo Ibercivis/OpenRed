@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 
 from pathlib import Path
 from decouple import config, Csv
+from django.core.exceptions import ImproperlyConfigured
 import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -379,12 +380,35 @@ IBERCIVIS_ACCOUNT_ISSUER = config('IBERCIVIS_ACCOUNT_ISSUER', default='')
 # whoever posts.
 IBERCIVIS_ACCOUNT_REDIRECT_URI = config('IBERCIVIS_ACCOUNT_REDIRECT_URI', default='')
 
+IBERCIVIS_ACCOUNT_CLIENT_ID = config('IBERCIVIS_ACCOUNT_CLIENT_ID', default='')
+IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', default='')
+
 # The name the provider is registered under, and the `provider` of every
 # SocialAccount it creates. users/serializers.py reads it to find the
 # identifier for the profile screen.
 IBERCIVIS_ACCOUNT_PROVIDER = 'ibercivis'
 
 if IBERCIVIS_ACCOUNT_ISSUER:
+    # Half-configured, this way in cannot be diagnosed from the outside. An
+    # empty redirect URI is the worst of the three: dj-rest-auth falls back to
+    # generating a callback from the adapter class, which for allauth's OpenID
+    # Connect adapter does not carry `provider_id`, so the sign-in answers 500.
+    # An empty client id or secret reaches the service and is refused there.
+    # None of this is reachable with no issuer set, so only a deployment that
+    # asks for this way in can be stopped by it.
+    unset = [
+        name for name, value in (
+            ('IBERCIVIS_ACCOUNT_CLIENT_ID', IBERCIVIS_ACCOUNT_CLIENT_ID),
+            ('IBERCIVIS_ACCOUNT_CLIENT_SECRET', IBERCIVIS_ACCOUNT_CLIENT_SECRET),
+            ('IBERCIVIS_ACCOUNT_REDIRECT_URI', IBERCIVIS_ACCOUNT_REDIRECT_URI),
+        ) if not value
+    ]
+    if unset:
+        raise ImproperlyConfigured(
+            'IBERCIVIS_ACCOUNT_ISSUER is set, so these are needed too: '
+            + ', '.join(unset)
+        )
+
     SOCIALACCOUNT_PROVIDERS['openid_connect'] = {
         # Not allauth's default `openid profile email`: the service grants this
         # client only the scopes it was registered with, and refuses the whole
@@ -394,8 +418,8 @@ if IBERCIVIS_ACCOUNT_ISSUER:
             {
                 'provider_id': IBERCIVIS_ACCOUNT_PROVIDER,
                 'name': 'Ibercivis',
-                'client_id': config('IBERCIVIS_ACCOUNT_CLIENT_ID', default=''),
-                'secret': config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', default=''),
+                'client_id': IBERCIVIS_ACCOUNT_CLIENT_ID,
+                'secret': IBERCIVIS_ACCOUNT_CLIENT_SECRET,
                 'settings': {
                     'server_url': IBERCIVIS_ACCOUNT_ISSUER,
                 },
