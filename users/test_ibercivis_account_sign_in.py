@@ -65,6 +65,9 @@ A_KEY_THE_SERVICE_NEVER_HAD = rsa.generate_private_key(public_exponent=65537, ke
 def an_id_token(key=SIGNING_KEY, **claims):
     now = int(time.time())
     body = {'iss': ISSUER, 'aud': CLIENT_ID, 'iat': now, 'exp': now + 300, **SAYS, **claims}
+    # A claim passed as None is left out of the token, which is how the service
+    # omits one it has nothing to say about.
+    body = {name: value for name, value in body.items() if value is not None}
     return jwt.encode(body, key, algorithm='RS256', headers={'kid': 'the-key'})
 
 
@@ -193,7 +196,10 @@ class RefusingTheIdToken(SignInCase):
     def assert_refused(self, response):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertNotIn('key', response.json())
-        self.assertFalse(User.objects.filter(email=SAYS['email']).exists())
+        # No account at all, rather than none at that address: an arrival
+        # carrying no address would otherwise pass an assertion about one.
+        self.assertFalse(User.objects.exists())
+        self.assertFalse(SocialAccount.objects.exists())
 
     def test_a_token_signed_by_another_key_is_refused(self):
         self.assert_refused(self.sign_in(an_id_token(key=A_KEY_THE_SERVICE_NEVER_HAD)))
@@ -207,6 +213,17 @@ class RefusingTheIdToken(SignInCase):
     def test_an_expired_token_is_refused(self):
         an_hour_ago = int(time.time()) - 3600
         self.assert_refused(self.sign_in(an_id_token(iat=an_hour_ago - 300, exp=an_hour_ago)))
+
+    def test_a_token_carrying_no_address_is_refused(self):
+        # The service can hold somebody who has no address, and this
+        # application's accounts have one. Without the refusal the sign-in
+        # answered 200 and left an account whose address was the empty string.
+        self.assert_refused(self.sign_in(an_id_token(email=None)))
+
+    def test_a_token_carrying_no_identifier_is_refused(self):
+        # Nothing to key the account by. allauth reads `sub` without checking,
+        # so the refusal is what keeps this a 400 rather than a 500.
+        self.assert_refused(self.sign_in(an_id_token(sub=None)))
 
     def test_an_answer_with_no_id_token_in_it_is_refused(self):
         # What a client not registered for the `openid` scope gets back, and what

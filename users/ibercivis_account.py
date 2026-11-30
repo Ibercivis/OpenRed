@@ -20,7 +20,9 @@ neither does on its own, and nothing more:
   library's even though the decision is not.
 * only the claims this API names are kept, so what is stored about a person does
   not depend on what the service decides to put in the token. In particular
-  nothing is stored about *how* somebody signed in there.
+  nothing is stored about *how* somebody signed in there. Two of them are
+  required rather than merely kept: `REQUIRED_CLAIMS` says which, and why an
+  arrival without them is refused instead of saved.
 * dj-rest-auth also accepts a bare `access_token` instead of a code. Here only a
   code is accepted, so every sign-in goes through the token request this API
   makes itself, with its own secret.
@@ -50,6 +52,20 @@ ADDRESS_IN_USE = _('User is already registered with this e-mail address.')
 KEPT_CLAIMS = ('sub', 'voperson_id', 'email', 'email_verified')
 
 
+# Without both of these the sign-in is refused, before anything is written.
+#
+# `sub` keys the account, and allauth reads it with `data["sub"]`, so a token
+# without it is a server error rather than a refusal.
+#
+# `email` is what this application needs an account to have: ACCOUNT_EMAIL_REQUIRED
+# is on, and the service can hold somebody who has no address at all. Arriving
+# that way, allauth stops the signup -- and dj-rest-auth saves the account
+# regardless of what allauth answered, so the sign-in succeeded and left an
+# account whose address was the empty string, matched by nothing and reachable by
+# nobody. Refusing is this application's own rule, not the service's.
+REQUIRED_CLAIMS = ('sub', 'email')
+
+
 class IbercivisAccountAdapter(OpenIDConnectOAuth2Adapter):
     def __init__(self, request):
         super().__init__(request, settings.IBERCIVIS_ACCOUNT_PROVIDER)
@@ -70,6 +86,9 @@ class IbercivisAccountAdapter(OpenIDConnectOAuth2Adapter):
             audience=app.client_id,
             lookup_kid=lookup_kid_jwk,
         )
+        missing = [claim for claim in REQUIRED_CLAIMS if not claims.get(claim)]
+        if missing:
+            raise OAuth2Error(f"The ID token carries no {', '.join(missing)}")
         return self.get_provider().sociallogin_from_response(
             request, {claim: claims[claim] for claim in KEPT_CLAIMS if claim in claims},
         )
