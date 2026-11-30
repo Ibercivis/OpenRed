@@ -350,12 +350,14 @@ calls it too, and an account made through it has no password and no other way in
 connects a new Google login to an account that already holds the address, which the Ibercivis
 account deliberately does not — `users/adapters.py` carries the list and the reasoning.
 
-**An account created this way is named `user`.** `EmailUsernameAdapter.generate_unique_username`
-reads only the first of the candidates allauth offers it, which is the first name, and the service
-sends none -- so the fallback wins, and the second such account is `user_1`. Pre-existing: a Google
-sign-in by somebody with no given name is named the same way. Nothing depends on the username here
-(sign-in is by address, and `/admin/` is for the accounts that have one), so it is recorded rather
-than worked around.
+**An account created this way is named after its address**, as the ones registered through this
+API's own form have always been. It was named `user`, and the next one `user_1`:
+`EmailUsernameAdapter.generate_unique_username` read only the first of the candidates allauth
+offers it, which is the first name, and the service sends none. It now reads the first carrying
+anything, so a Google sign-in by somebody with no given name is named from its address too.
+
+Nothing here depends on the username: sign-in is by address, `/admin/` is for the accounts that
+have a password, and only `UserSerializer` serves it, to the account asking for its own profile.
 
 `compose.yaml` here sets none of the four variables: started on its own, this API has no service to
 reach. The stack in `Ibercivis/citsci-federation` that runs it next to the service sets all four.
