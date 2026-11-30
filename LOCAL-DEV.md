@@ -155,7 +155,7 @@ The entrypoint falls through to `exec "$@"` and the `api` service already carrie
 database and Redis, so nothing else is needed. Django creates and drops its own test database and
 leaves the seeded one alone.
 
-This runs **107 tests where CI runs 97**: the ten in `measures/test_h3.py` call
+This runs ten cases CI does not: the ones in `measures/test_h3.py` call
 `h3_lat_lng_to_cell()` in SQL and skip themselves wherever h3-pg is absent, which is everywhere but
 here. Two of them fail on a `center_lat` key the endpoint no longer returns, and one more failure is
 this stack's own doing -- `ENABLE_SESSION_AUTH: "False"` in `compose.yaml` makes the anonymous track
@@ -302,6 +302,10 @@ second way in, next to the email and password, and it is off unless these are se
 | `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET` | This API's client at the service. |
 | `IBERCIVIS_ACCOUNT_REDIRECT_URI` | The React app's callback page, `<app>/auth/ibercivis/callback`. |
 
+Set the issuer and leave any of the other three empty and the API refuses to start, naming them.
+Half-configured, this way in answers 500 or an unexplained refusal, neither of which says which
+variable is missing.
+
 The React app sends the person to the service and comes back to its callback page with an
 authorization code. It posts that code, with the PKCE verifier it kept, to
 `POST /dj-rest-auth/ibercivis/`. This API redeems it with its own secret and answers with the same
@@ -317,6 +321,8 @@ What an account created this way is:
   claims and drops the rest.
 - **Refused when an account here already holds the address**, under `email`: no second account, and
   no linking by address. That account keeps signing in with its password, untouched.
+- **Refused when the service sends no address at all**, which it can: an account here has one.
+  Refused too when it sends no identifier, which would leave nothing to key the account by.
 
 ### What this verifies
 
