@@ -19,11 +19,12 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
         """
         Genera un username único basado en el email.
         """
-        # Usar el email como base para el username
-        if txts and len(txts) > 0:
-            base_username = txts[0].split('@')[0]  # Parte antes del @
-        else:
-            base_username = 'user'
+        # The first candidate carrying anything. allauth offers five -- first
+        # name, last name, address, username, 'user' -- and reading only the first
+        # named every account from a provider that sends no given name 'user',
+        # then 'user_1'. users/test_generating_a_username.py has the cases.
+        base_username = next((txt for txt in txts or () if txt), 'user')
+        base_username = base_username.split('@')[0]  # Parte antes del @
         
         # Limpiar caracteres especiales
         base_username = re.sub(r'[^\w]', '', base_username).lower()
@@ -130,6 +131,20 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
         return url_with_params
 
 
+# The providers whose email address may connect a social login to an account
+# that already exists here. An address says where to reach somebody, not who
+# they are, so this stays the exception written for the provider that had it:
+# allauth offers the same thing as SOCIALACCOUNT_EMAIL_AUTHENTICATION, ships it
+# off by default, and documents a condition on which providers it suits. Any
+# provider added later has to be put here deliberately.
+#
+# The Ibercivis account is not in it: what says two sign-ins are the same person
+# is the identifier that service keeps, never the address. Somebody who already
+# has an account here and arrives with the same address is refused, and linking
+# the two is an act for whoever owns both (users/ibercivis_account.py).
+AUTO_CONNECT_BY_EMAIL_PROVIDERS = {'google'}
+
+
 class AutoConnectSocialAccountAdapter(DefaultSocialAccountAdapter):
     """
     Adapter personalizado que vincula automáticamente cuentas sociales
@@ -145,6 +160,10 @@ class AutoConnectSocialAccountAdapter(DefaultSocialAccountAdapter):
         """
         # Si el usuario ya está autenticado, no hacer nada
         if sociallogin.is_existing:
+            return
+        
+        # A provider not listed above does not connect by address
+        if sociallogin.account.provider not in AUTO_CONNECT_BY_EMAIL_PROVIDERS:
             return
         
         # Si el social login no tiene email, no podemos vincular
