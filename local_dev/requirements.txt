@@ -84,3 +84,10 @@ geopy==2.4.1
 openrouteservice==2.3.3
 boto3==1.35.70
 requests==2.32.3
+
+# --- the test suite ---
+# Answers the HTTP requests the Ibercivis account sign-in makes, so no case
+# reaches the network: users/test_ibercivis_account_sign_in.py registers the
+# three answers the service gives, and an address nobody registered raises.
+# Imported by that module alone, and by nothing the server runs.
+responses==0.25.3
