@@ -11,31 +11,29 @@ User = get_user_model()
 
 class EmailUsernameAdapter(DefaultAccountAdapter):
     """
-    Custom adapter that generates the username from the email address and
-    avoids collisions.
+    Adaptador personalizado para generar automáticamente el username
+    basado en el email y evitar conflictos.
     """
     
     def generate_unique_username(self, txts, regex=None):
         """
-        Generates a unique username from the email address.
+        Genera un username único basado en el email.
         """
-        # The first candidate carrying anything, which is the address wherever
-        # this project asks for one itself. allauth offers five -- first name,
-        # last name, address, username, and 'user' last of all -- and reading
-        # only the first named every account from a provider that sends no given
-        # name 'user', then 'user_1'. The Ibercivis account sends none by design
-        # and a Google account need not have one.
+        # The first candidate carrying anything. allauth offers five -- first
+        # name, last name, address, username, 'user' -- and reading only the first
+        # named every account from a provider that sends no given name 'user',
+        # then 'user_1'. users/test_generating_a_username.py has the cases.
         base_username = next((txt for txt in txts or () if txt), 'user')
-        base_username = base_username.split('@')[0]  # The part before the @
+        base_username = base_username.split('@')[0]  # Parte antes del @
         
-        # Strip the special characters
+        # Limpiar caracteres especiales
         base_username = re.sub(r'[^\w]', '', base_username).lower()
         
-        # An empty username becomes 'user'
+        # Si el username está vacío, usar 'user'
         if not base_username:
             base_username = 'user'
         
-        # Check whether it is taken already
+        # Verificar si ya existe
         username = base_username
         counter = 1
         
@@ -43,7 +41,7 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
             username = f"{base_username}_{counter}"
             counter += 1
             
-            # Do not loop forever
+            # Evitar bucles infinitos
             if counter > 1000:
                 username = f"{base_username}_{uuid.uuid4().hex[:8]}"
                 break
@@ -52,34 +50,34 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
     
     def save_user(self, request, user, form, commit=True):
         """
-        Overridden so the username is generated.
+        Sobrescribir para generar username automáticamente.
         """
-        # Both Django forms and serializers get here
+        # Manejar tanto formularios de Django como serializadores
         if hasattr(form, 'cleaned_data'):
-            # An ordinary Django form
+            # Formulario tradicional de Django
             data = form.cleaned_data
         elif hasattr(form, 'get_cleaned_data'):
-            # A serializer implementing get_cleaned_data (this project's case)
+            # Serializador que implementa get_cleaned_data (nuestro caso)
             data = form.get_cleaned_data()
         elif hasattr(form, 'validated_data'):
-            # A plain DRF serializer
+            # Serializador DRF directo
             data = form.validated_data
         else:
-            # Fallback: read the data as a dictionary
+            # Fallback - intentar obtener datos como diccionario
             data = form if isinstance(form, dict) else {}
             
-        print(f"Form data in save_user: {data}")  # Debug log
+        print(f"Datos del formulario en save_user: {data}")  # Debug log
         
-        # The basic fields
+        # Establecer campos básicos
         user.email = data.get('email', user.email)
         
-        print(f"User saved with: email={user.email}")  # Debug log
+        print(f"Usuario guardado con: email={user.email}")  # Debug log
         
-        # Generate the username when none was given
+        # Generar username automáticamente si no se proporciona
         if not user.username:
             user.username = self.generate_unique_username([user.email])
         
-        # Set a password only when the data carries one and the user has none
+        # Solo establecer contraseña si está en los datos y el usuario no la tiene ya
         if 'password1' in data and not user.password:
             user.set_password(data['password1'])
         
@@ -90,8 +88,8 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
     
     def get_email_confirmation_url(self, request, emailconfirmation):
         """
-        The address the confirmation link points at: the front end's own page.
-        Taken from FRONTEND_URL in settings (set through .env).
+        Generar URL que apunte al frontend para verificar email.
+        Usa FRONTEND_URL de settings (configurado via .env)
         
         Development: http://localhost:3000/verify-email?key=...
         Production: https://map.open-red.es/verify-email?key=...
@@ -100,8 +98,8 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
     
     def get_email_verification_redirect_url(self, email_address):
         """
-        Where a confirmed address lands (the current method).
-        Taken from FRONTEND_URL in settings (set through .env).
+        Redirección después de confirmar email exitosamente (nuevo método).
+        Usa FRONTEND_URL de settings (configurado via .env)
         
         Development: http://localhost:3000/email-confirmed?status=success
         Production: https://map.open-red.es/email-confirmed?status=success
@@ -112,18 +110,18 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
 
     def get_email_confirmation_redirect_url(self, request):
         """
-        Where a confirmed address lands (the method allauth has deprecated).
-        Taken from FRONTEND_URL in settings (set through .env).
+        URL de redirección después de confirmar email (método legacy).
+        Usa FRONTEND_URL de settings (configurado via .env)
         
         Development: http://localhost:3000/email-confirmed?status=success&message=...
         Production: https://map.open-red.es/email-confirmed?status=success&message=...
         """
         # pylint: disable=unused-argument
-        # Build the address with its parameters
+        # Construir URL con parámetros
         base_url = getattr(settings, 'ACCOUNT_EMAIL_CONFIRMATION_AUTHENTICATED_REDIRECT_URL', 
                           f"{settings.FRONTEND_URL}/email-confirmed")
         
-        # Say it worked
+        # Agregar parámetros de éxito
         params = {
             'status': 'success',
             'message': 'Tu cuenta ha sido verificada exitosamente.'
@@ -149,19 +147,18 @@ AUTO_CONNECT_BY_EMAIL_PROVIDERS = {'google'}
 
 class AutoConnectSocialAccountAdapter(DefaultSocialAccountAdapter):
     """
-    Custom adapter that connects a social account to an account that already
-    exists here when the email address matches.
+    Adapter personalizado que vincula automáticamente cuentas sociales
+    con cuentas existentes si el email coincide.
     """
     
     def pre_social_login(self, request, sociallogin):
         """
-        Called just after somebody authenticates with a social provider and
-        before the account is connected.
-
-        An account that already exists with the same verified address is
-        connected to it.
+        Invocado justo después de que un usuario se autentica con éxito 
+        mediante un proveedor social, pero antes de que la cuenta se conecte.
+        
+        Si ya existe una cuenta con el mismo email verificado, la vincula automáticamente.
         """
-        # Nothing to do for a social account already connected
+        # Si el usuario ya está autenticado, no hacer nada
         if sociallogin.is_existing:
             return
         
@@ -169,21 +166,21 @@ class AutoConnectSocialAccountAdapter(DefaultSocialAccountAdapter):
         if sociallogin.account.provider not in AUTO_CONNECT_BY_EMAIL_PROVIDERS:
             return
         
-        # Without an address there is nothing to match on
+        # Si el social login no tiene email, no podemos vincular
         if not sociallogin.email_addresses:
             return
         
-        # The address the social login brought
+        # Obtener el email del social login
         email = sociallogin.email_addresses[0].email
         
         try:
-            # Look for an account already holding it
+            # Buscar usuario existente con ese email
             user = User.objects.get(email=email)
             
-            # Connect the social account to it
+            # Vincular la cuenta social con el usuario existente
             sociallogin.connect(request, user)
             
         except User.DoesNotExist:
-            # No account holds it: a new one is created, as allauth does by default
+            # No existe usuario, se creará uno nuevo (comportamiento por defecto)
             pass
 
