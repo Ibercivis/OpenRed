@@ -1,16 +1,20 @@
 """The Ibercivis account is declared by the environment, and only by it.
 
-Each case reads the settings in a fresh interpreter, because they are read once,
-at import: changing the environment of the process running the tests would
-change nothing.
+`openred/ibercivis_account_settings.py` holds that decision as a function, so
+most of this calls it with a configuration and reads the answer. The last case
+is the one that cannot be done that way: that `settings.py` really does call it,
+and that a half-configured deployment therefore does not start. That is visible
+only from outside the process, because settings are read once, at import.
 """
-import json
 import os
 import subprocess
 import sys
 
 from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
+
+from openred.ibercivis_account_settings import ibercivis_account_provider
 
 ISSUER = 'http://ibercivis.test/realms/citsci'
 REDIRECT_URI = 'http://openred.test/auth/ibercivis/callback'
@@ -23,94 +27,84 @@ CONFIGURED = {
     'IBERCIVIS_ACCOUNT_REDIRECT_URI': REDIRECT_URI,
 }
 
-READ_THE_PROVIDERS = """
-import json
-import django
-django.setup()
-from django.conf import settings
-print(json.dumps({
-    'providers': settings.SOCIALACCOUNT_PROVIDERS,
-    'redirect_uri': settings.IBERCIVIS_ACCOUNT_REDIRECT_URI,
-    'provider': settings.IBERCIVIS_ACCOUNT_PROVIDER,
-}))
-"""
+UNSET = dict.fromkeys(CONFIGURED, '')
 
 
-def reading_settings_with(**variables):
-    environment = {
-        name: value for name, value in os.environ.items()
-        if not name.startswith('IBERCIVIS_ACCOUNT_')
-    }
-    environment.update(variables)
-    environment['DJANGO_SETTINGS_MODULE'] = 'openred.settings'
-    return subprocess.run(
-        [sys.executable, '-c', READ_THE_PROVIDERS],
-        cwd=settings.BASE_DIR, env=environment, capture_output=True, text=True, check=False,
+def provider_from(**configuration):
+    return ibercivis_account_provider(
+        {**CONFIGURED, **configuration}, provider_id='ibercivis',
     )
 
 
-def settings_read_with(**variables):
-    read = reading_settings_with(**variables)
-    assert read.returncode == 0, read.stderr
-    return json.loads(read.stdout.strip().splitlines()[-1])
+class DeclaringTheProvider(SimpleTestCase):
+    def test_without_an_issuer_nothing_is_declared(self):
+        self.assertIsNone(ibercivis_account_provider(UNSET, provider_id='ibercivis'))
 
+    def test_with_an_issuer_it_is_declared_from_the_environment(self):
+        provider = provider_from()
 
-def settings_refused_with(**variables):
-    """What the interpreter said about an environment settings.py will not read."""
-    refused = reading_settings_with(**variables)
-    assert refused.returncode != 0, 'these settings were read without complaint'
-    return refused.stderr
-
-
-class IbercivisAccountSettingsTests(SimpleTestCase):
-    def test_without_an_issuer_no_provider_is_declared(self):
-        read = settings_read_with()
-
-        self.assertNotIn('openid_connect', read['providers'])
-        self.assertIn('google', read['providers'], 'Google sign-in must not depend on it')
-
-    def test_with_an_issuer_the_provider_is_declared_from_the_environment(self):
-        read = settings_read_with(**CONFIGURED)
-
-        provider = read['providers']['openid_connect']
         [app] = provider['APPS']
         self.assertEqual(provider['SCOPE'], ['openid', 'email'])
         self.assertEqual(app['provider_id'], 'ibercivis')
         self.assertEqual(app['client_id'], 'openred')
         self.assertEqual(app['secret'], 'not-a-secret')
         self.assertEqual(app['settings']['server_url'], ISSUER)
-        self.assertEqual(read['redirect_uri'], REDIRECT_URI)
-        # No role or entitlement scope is asked for, so nothing the service sends
-        # can decide what somebody may do here.
-        self.assertNotIn('roles', provider['SCOPE'])
 
-    def test_an_issuer_without_the_other_three_refuses_to_start(self):
-        # Reaching the sign-in half-configured cannot be diagnosed from the
-        # outside: an empty redirect URI answers 500, from an AttributeError
-        # inside dj-rest-auth's fallback, and the other two are refused by the
-        # service with nothing said here about why.
-        refused = settings_refused_with(IBERCIVIS_ACCOUNT_ISSUER=ISSUER)
+    def test_no_role_or_entitlement_scope_is_asked_for(self):
+        # Nothing the service sends can decide what somebody may do here.
+        self.assertNotIn('roles', provider_from()['SCOPE'])
 
-        self.assertIn('ImproperlyConfigured', refused)
-        self.assertIn('IBERCIVIS_ACCOUNT_CLIENT_ID', refused)
-        self.assertIn('IBERCIVIS_ACCOUNT_CLIENT_SECRET', refused)
-        self.assertIn('IBERCIVIS_ACCOUNT_REDIRECT_URI', refused)
+    def test_an_issuer_without_the_other_three_is_refused(self):
+        with self.assertRaises(ImproperlyConfigured) as refused:
+            ibercivis_account_provider(
+                {**UNSET, 'IBERCIVIS_ACCOUNT_ISSUER': ISSUER}, provider_id='ibercivis',
+            )
+
+        said = str(refused.exception)
+        self.assertIn('IBERCIVIS_ACCOUNT_CLIENT_ID', said)
+        self.assertIn('IBERCIVIS_ACCOUNT_CLIENT_SECRET', said)
+        self.assertIn('IBERCIVIS_ACCOUNT_REDIRECT_URI', said)
 
     def test_it_names_only_what_is_missing(self):
-        refused = settings_refused_with(
-            **{**CONFIGURED, 'IBERCIVIS_ACCOUNT_REDIRECT_URI': ''},
-        )
+        with self.assertRaises(ImproperlyConfigured) as refused:
+            provider_from(IBERCIVIS_ACCOUNT_REDIRECT_URI='')
 
-        self.assertIn('IBERCIVIS_ACCOUNT_REDIRECT_URI', refused)
-        self.assertNotIn('IBERCIVIS_ACCOUNT_CLIENT_ID', refused)
+        said = str(refused.exception)
+        self.assertIn('IBERCIVIS_ACCOUNT_REDIRECT_URI', said)
+        self.assertNotIn('IBERCIVIS_ACCOUNT_CLIENT_ID', said)
 
+
+class WhatSettingsReads(SimpleTestCase):
     def test_the_provider_id_is_the_name_the_rest_of_the_code_reads(self):
         # users/serializers.py filters SocialAccounts by it, and
         # users/ibercivis_account.py builds the adapter with it.
-        self.assertEqual(settings_read_with()['provider'], 'ibercivis')
+        self.assertEqual(settings.IBERCIVIS_ACCOUNT_PROVIDER, 'ibercivis')
 
-    def test_the_google_provider_keeps_its_own_declaration(self):
-        read = settings_read_with(**CONFIGURED)
+    def test_the_google_provider_is_declared_whatever_this_one_does(self):
+        google = settings.SOCIALACCOUNT_PROVIDERS['google']
 
-        self.assertEqual(read['providers']['google']['SCOPE'], ['profile', 'email'])
-        self.assertIs(read['providers']['google']['VERIFIED_EMAIL'], True)
+        self.assertEqual(google['SCOPE'], ['profile', 'email'])
+        self.assertIs(google['VERIFIED_EMAIL'], True)
+
+    def test_a_half_configured_deployment_does_not_start(self):
+        # The refusal above only protects a deployment if settings.py asks for
+        # it, and only `manage.py` can say whether it does: reaching the
+        # sign-in half-configured cannot be diagnosed from the outside -- an
+        # empty redirect URI answers 500, from an AttributeError inside
+        # dj-rest-auth's fallback, and the other two are refused by the service
+        # with nothing said here about why.
+        environment = {
+            name: value for name, value in os.environ.items()
+            if not name.startswith('IBERCIVIS_ACCOUNT_')
+        }
+        environment['IBERCIVIS_ACCOUNT_ISSUER'] = ISSUER
+
+        checked = subprocess.run(
+            [sys.executable, 'manage.py', 'check'],
+            cwd=settings.BASE_DIR, env=environment,
+            capture_output=True, text=True, check=False,
+        )
+
+        self.assertNotEqual(checked.returncode, 0, checked.stdout)
+        self.assertIn('ImproperlyConfigured', checked.stderr)
+        self.assertIn('IBERCIVIS_ACCOUNT_CLIENT_ID', checked.stderr)
