@@ -33,10 +33,12 @@ services:
     ports:
       - "5434:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U openred_user -d openred_db"]
+      # Over TCP, for the reason compose.yaml gives.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U openred_user -d openred_db"]
       interval: 5s
       timeout: 5s
       retries: 20
+      start_period: 60s
 
   redis:
     image: redis:7
