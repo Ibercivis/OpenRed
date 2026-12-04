@@ -37,11 +37,14 @@ jobs:
           POSTGRES_PASSWORD: openred
         ports:
           - 5432:5432
+        # The check asks over TCP, for the reason compose.yaml gives: that is
+        # how the tests connect. Failures in the start period spend no retry.
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -h 127.0.0.1 -U openred_user -d openred_db"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+          --health-start-period 60s
 
       # django-rq enqueues track processing and the periodic emails, and the
       # views that do it are exercised by the suite, so a Redis has to answer.
