@@ -40,10 +40,15 @@ services:
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U openred_user -d openred_db"]
+      # Over TCP: on the first start the image creates the data behind a
+      # temporary server that answers on the socket only, and the app cannot
+      # connect to it yet.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U openred_user -d openred_db"]
       interval: 5s
       timeout: 5s
       retries: 20
+      # Failures while the data is created spend no retry.
+      start_period: 60s
 
   # Catches every mail the application sends, and lets nothing out of the machine.
   # Web interface on 8026: 8025 is taken by another Ibercivis stack.
