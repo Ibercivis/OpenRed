@@ -20,7 +20,7 @@ from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 from users.views_social import GoogleLogin
-from users.ibercivis_account import IbercivisAccountLoginView
+from users.ibercivis_account import IbercivisAccountLoginView, IbercivisAccountLogoutView
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -43,6 +43,8 @@ urlpatterns = [
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
     
+    # Ahead of dj-rest-auth's own, which it extends. See users/ibercivis_account.py.
+    path('dj-rest-auth/logout/', IbercivisAccountLogoutView.as_view(), name='rest_logout'),
     path('dj-rest-auth/', include('dj_rest_auth.urls')),
     path('dj-rest-auth/registration/', include('dj_rest_auth.registration.urls')),
     path('dj-rest-auth/google/', GoogleLogin.as_view(), name='google_login'),

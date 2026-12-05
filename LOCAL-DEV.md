@@ -312,6 +312,17 @@ authorization code. It posts that code, with the PKCE verifier it kept, to
 `{key}` a password sign-in answers with, so nothing downstream of sign-in changes.
 `GET /dj-rest-auth/user/` then carries `ibercivis_account_id`.
 
+**Signing out of the web app signs out at the service too.** An Ibercivis sign-in keeps the
+service's sign-out address, with that sign-in's ID token in it, against the token it answers with.
+`POST /dj-rest-auth/logout/` with that token deletes it as before and answers with the address in
+`ibercivis_sign_out_url`. The web app goes there, and the service sends it back to its home page
+without asking. The next Ibercivis sign-in in that browser asks for the password again. A person has
+one token here, shared by every browser and by the Flutter client, so the address kept is the latest
+Ibercivis sign-in's, and a password or Google sign-in that gets the same token signs out with it
+too. Signed in with the service in two browsers, signing out in the first hands the service the
+second's ID token. If the first still has its session there, the service asks whether
+to sign out and then ends both; if not, it ends the second's without asking.
+
 What an account created this way is:
 
 - No usable password, not staff, not superuser. **Roles stay here**: nothing the service sends says
