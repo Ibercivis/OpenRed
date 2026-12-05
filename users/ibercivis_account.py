@@ -26,9 +26,17 @@ neither does on its own, and nothing more:
 * dj-rest-auth also accepts a bare `access_token` instead of a code. Here only a
   code is accepted, so every sign-in goes through the token request this API
   makes itself, with its own secret.
+* signing out of the web app ends the session at the service as well, so the
+  next Ibercivis sign-in in that browser asks for the password again. The
+  service ends it without asking only when shown an ID token, and the browser
+  never holds one. So the sign-in keeps the address to visit, ID token
+  included, against the API token it answers with, and the sign-out with that
+  token answers with the address. A person has one API token here, so what is
+  kept is the address of their latest Ibercivis sign-in.
 """
 import functools
 import logging
+from urllib.parse import urlencode, urlsplit
 
 from allauth.socialaccount.internal.jwtkit import lookup_kid_jwk, verify_and_decode
 from allauth.socialaccount.models import SocialApp
@@ -36,10 +44,13 @@ from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Er
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectOAuth2Adapter
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
+from dj_rest_auth.views import LogoutView
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
+
+from users.models import IbercivisAccountSignOut
 
 
 # Every refusal below answers the same way whatever caused it, which leaves an
@@ -104,6 +115,20 @@ class IbercivisAccountAdapter(OpenIDConnectOAuth2Adapter):
         )
 
 
+def build_sign_out_url(end_session_endpoint, id_token):
+    """The service's sign-out, which comes back to the web app's home page.
+
+    `id_token_hint` is what spares the person a page asking whether they want to
+    sign out. The address to come back to is the one the service holds for this
+    web app, exactly: the origin of its callback, with no trailing slash.
+    """
+    web_app = urlsplit(settings.IBERCIVIS_ACCOUNT_REDIRECT_URI)
+    return end_session_endpoint + '?' + urlencode({
+        'id_token_hint': id_token,
+        'post_logout_redirect_uri': f'{web_app.scheme}://{web_app.netloc}',
+    })
+
+
 class VerifierForwardingClient(OAuth2Client):
     """Carries the PKCE verifier into the token request.
 
@@ -127,6 +152,18 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
     id_token = None
     code = serializers.CharField()
     code_verifier = serializers.CharField()
+
+    # Set while the code is redeemed, when the service's discovery document is already in hand,
+    # so that signing out needs nothing from the service.
+    sign_out_url = None
+
+    def get_social_login(self, adapter, app, token, response):
+        login = super().get_social_login(adapter, app, token, response)
+        end_session_endpoint = adapter.openid_config.get('end_session_endpoint')
+        if end_session_endpoint:
+            # `complete_login` has refused an answer with no ID token in it.
+            self.sign_out_url = build_sign_out_url(end_session_endpoint, response['id_token'])
+        return login
 
     def validate(self, attrs):
         try:
@@ -166,9 +203,34 @@ class IbercivisAccountLoginView(SocialLoginView):
             VerifierForwardingClient, code_verifier=self.request.data['code_verifier'],
         )
 
+    def login(self):
+        super().login()
+        if self.serializer.sign_out_url:
+            IbercivisAccountSignOut.objects.update_or_create(
+                token=self.token, defaults={'url': self.serializer.sign_out_url},
+            )
+
     def post(self, request, *args, **kwargs):
         try:
             return super().post(request, *args, **kwargs)
         except SocialApp.DoesNotExist as unconfigured:
             # No IBERCIVIS_ACCOUNT_ISSUER: the way in does not exist on this deployment.
             raise NotFound() from unconfigured
+
+
+class IbercivisAccountLogoutView(LogoutView):
+    """The sign-out, which also says where to end the Ibercivis session.
+
+    When the token was the answer to a sign-in with an Ibercivis account, the
+    answer carries `ibercivis_sign_out_url`. The token is deleted first, as it
+    always was, and the address is only read back from what the sign-in kept:
+    nothing here reaches the service, so a service that cannot be reached leaves
+    no token valid. Any other token gets the answer it always got.
+    """
+
+    def logout(self, request):
+        sign_out = IbercivisAccountSignOut.objects.filter(pk=getattr(request.auth, 'key', None)).first()
+        response = super().logout(request)
+        if sign_out and response.status_code == 200:
+            response.data['ibercivis_sign_out_url'] = sign_out.url
+        return response
