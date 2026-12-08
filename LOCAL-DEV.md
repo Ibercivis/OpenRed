@@ -301,10 +301,12 @@ second way in, next to the email and password, and it is off unless these are se
 | `IBERCIVIS_ACCOUNT_ISSUER` | The service's issuer URL. Without it the provider is not declared and `POST /dj-rest-auth/ibercivis/` answers 404. |
 | `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET` | This API's client at the service. |
 | `IBERCIVIS_ACCOUNT_REDIRECT_URI` | The React app's callback page, `<app>/auth/ibercivis/callback`. |
+| `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` | The Flutter client's callback, a scheme of its own: `es.ibercivis.openred:/oauth2redirect`. Unset where there is no mobile app to serve. |
 
-Set the issuer and leave any of the other three empty and the API refuses to start, naming them.
-Half-configured, this way in answers 500 or an unexplained refusal, neither of which says which
-variable is missing.
+Set the issuer and leave `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET`, or
+`IBERCIVIS_ACCOUNT_REDIRECT_URI` empty and the API refuses to start, naming them
+(`IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` stays optional). Half-configured, this way in answers 500
+or an unexplained refusal, neither of which says which variable is missing.
 
 The React app sends the person to the service and comes back to its callback page with an
 authorization code. It posts that code, with the PKCE verifier it kept, to
@@ -312,16 +314,37 @@ authorization code. It posts that code, with the PKCE verifier it kept, to
 `{key}` a password sign-in answers with, so nothing downstream of sign-in changes.
 `GET /dj-rest-auth/user/` then carries `ibercivis_account_id`.
 
+**The Flutter client does the same at a different callback.** It opens the service in the system
+browser, is handed the code back at its own scheme, and posts `code`, `code_verifier` and
+`redirect_uri` to the same endpoint. The secret and the ID token stay on this side; the app reads
+neither. Its half is in [`Ibercivis/openred-flutter`](https://github.com/Ibercivis/openred-flutter),
+on its `federation` branch, and that repository's `LOCAL-DEV.md` says how to build it; the sign-in
+has been exercised on Android and has not been built for iOS.
+
+So the callback a sign-in used is **named by whoever posts and checked against the two variables
+above**. A `redirect_uri` outside them is refused with 400 before the code is redeemed. A request
+that names none is read as the React app's, which posts none, so nothing about the React app or
+`/admin/` changes. No request can choose an address this deployment does not serve.
+
+To try the API's half without a phone, take a code at the mobile callback from the service and post
+it with its verifier and that `redirect_uri`: the answer is the `{key}` a password sign-in gives.
+The same post naming any other `redirect_uri` answers 400.
+
 **Signing out of the web app signs out at the service too.** An Ibercivis sign-in keeps the
 service's sign-out address, with that sign-in's ID token in it, against the token it answers with.
 `POST /dj-rest-auth/logout/` with that token deletes it as before and answers with the address in
 `ibercivis_sign_out_url`. The web app goes there, and the service sends it back to its home page
 without asking. The next Ibercivis sign-in in that browser asks for the password again. A person has
 one token here, shared by every browser and by the Flutter client, so the address kept is the latest
-Ibercivis sign-in's, and a password or Google sign-in that gets the same token signs out with it
+web Ibercivis sign-in's, and a password or Google sign-in that gets the same token signs out with it
 too. Signed in with the service in two browsers, signing out in the first hands the service the
 second's ID token. If the first still has its session there, the service asks whether
 to sign out and then ends both; if not, it ends the second's without asking.
+
+The Flutter client signs out by forgetting its token, and calls nothing here. A mobile sign-in
+keeps no sign-out address against the token — so it does not overwrite a web sign-in's on the
+shared token — and the service's session survives in the phone's browser. It would come back to the
+React app's home page anyway, the only address the service holds for this API's sign-out.
 
 What an account created this way is:
 
@@ -350,11 +373,10 @@ same.
 ### What stays open, and why that is a decision
 
 **`POST /dj-rest-auth/registration/` stays open.** The React app no longer offers a sign-up form,
-but the Flutter client still creates accounts there — `lib/api_service.dart` in
-[`Ibercivis/openred-flutter`](https://github.com/Ibercivis/openred-flutter) posts to it. Closing it
-would break that client, so the exposure this closure removes is the web's and not mobile's. It
-closes when the Flutter client signs in with an Ibercivis account, and
-`users/test_registration_stays_open.py` guards it until then.
+and the Flutter client now offers an Ibercivis account as well, but it still creates accounts of
+its own there — its sign-up screen posts to it through `lib/api_service.dart`. Closing it is a
+separate change, made once the Ibercivis sign-in in the Flutter client is shipped and in use, and
+it has not been made. `users/test_registration_stays_open.py` guards it until then.
 
 **`POST /dj-rest-auth/google/` still creates accounts**, for the same reason: the Flutter client
 calls it too, and an account made through it has no password and no other way in. It also still
@@ -370,8 +392,8 @@ anything, so a Google sign-in by somebody with no given name is named from its a
 Nothing here depends on the username: sign-in is by address, `/admin/` is for the accounts that
 have a password, and only `UserSerializer` serves it, to the account asking for its own profile.
 
-`compose.yaml` here sets none of the four variables: started on its own, this API has no service to
-reach. The stack in `Ibercivis/citsci-federation` that runs it next to the service sets all four.
+`compose.yaml` here sets none of the five variables: started on its own, this API has no service to
+reach. The stack in `Ibercivis/citsci-federation` that runs it next to the service sets all five.
 
 ## The React app
 
