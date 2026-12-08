@@ -7,7 +7,8 @@ whole decision -- which variables are needed, what is refused, and the provider
 that comes out -- is called directly.
 
 `settings.py` calls it with those four variables and puts the answer in
-SOCIALACCOUNT_PROVIDERS. Nothing else imports it.
+SOCIALACCOUNT_PROVIDERS, and builds the list of callbacks a sign-in may name
+with the function below it. Nothing else imports either.
 """
 from django.core.exceptions import ImproperlyConfigured
 
@@ -24,6 +25,15 @@ NEEDED_WITH_AN_ISSUER = (
     'IBERCIVIS_ACCOUNT_CLIENT_SECRET',
     'IBERCIVIS_ACCOUNT_REDIRECT_URI',
 )
+
+
+def ibercivis_account_redirect_uris(redirect_uri, mobile_redirect_uri):
+    """Every callback a sign-in may have used: the web app's, then the mobile app's.
+
+    `users/ibercivis_account.py` refuses a posted callback outside this list.
+    A deployment decides the list by what it sets, and an unset one is left out.
+    """
+    return [uri for uri in (redirect_uri, mobile_redirect_uri) if uri]
 
 
 def ibercivis_account_provider(configuration, provider_id):
