@@ -1,9 +1,10 @@
-"""Signing in with an Ibercivis account: redeeming the code the web app brings back.
+"""Signing in with an Ibercivis account: redeeming the code a client brings back.
 
 LOCAL-DEV.md describes the service and the accounts this creates. The browser
-starts the flow and comes back to the React app carrying an authorization code,
-which is redeemed here, against the client secret this API holds -- so no token
-of the service's ever reaches a browser.
+starts the flow and comes back to the React app, or to the mobile app at its
+own scheme, carrying an authorization code, which is redeemed here, against the
+client secret this API holds -- so no token of the service's ever reaches a
+browser or a phone.
 
 allauth ships the OpenID Connect provider and dj-rest-auth ships the view that
 redeems an authorization code, as it does for Google. What is here is the part
@@ -23,6 +24,10 @@ neither does on its own, and nothing more:
   nothing is stored about *how* somebody signed in there. Two of them are
   required rather than merely kept: `REQUIRED_CLAIMS` says which, and why an
   arrival without them is refused instead of saved.
+* dj-rest-auth takes the callback from the view. Two clients sign in here, the
+  web app at a page of its own and the mobile app at a custom scheme, and the
+  token request has to name the one the code was issued to. So the client says
+  which, and `IBERCIVIS_ACCOUNT_REDIRECT_URIS` is the closed list it is held to.
 * dj-rest-auth also accepts a bare `access_token` instead of a code. Here only a
   code is accepted, so every sign-in goes through the token request this API
   makes itself, with its own secret.
@@ -32,7 +37,7 @@ neither does on its own, and nothing more:
   never holds one. So the sign-in keeps the address to visit, ID token
   included, against the API token it answers with, and the sign-out with that
   token answers with the address. A person has one API token here, so what is
-  kept is the address of their latest Ibercivis sign-in.
+  kept is the address of their latest Ibercivis sign-in on the web.
 """
 import functools
 import logging
@@ -152,6 +157,11 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
     id_token = None
     code = serializers.CharField()
     code_verifier = serializers.CharField()
+    # Which callback the code came back to; `IbercivisAccountLoginView.callback_url`
+    # says what omitting it means. Untrimmed, so the string checked here is the
+    # one the view reads back out of the request. Not a ChoiceField, whose
+    # choices would be the settings as they were at import.
+    redirect_uri = serializers.CharField(required=False, trim_whitespace=False)
 
     # Set while the code is redeemed, when the service's discovery document is already in hand,
     # so that signing out needs nothing from the service.
@@ -164,6 +174,15 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             # `complete_login` has refused an answer with no ID token in it.
             self.sign_out_url = build_sign_out_url(end_session_endpoint, response['id_token'])
         return login
+
+    def validate_redirect_uri(self, redirect_uri):
+        if redirect_uri not in settings.IBERCIVIS_ACCOUNT_REDIRECT_URIS:
+            # Refused here rather than in the view, so a callback this deployment
+            # does not serve is turned away before the code is redeemed against
+            # it. The message every other refused field gets: which addresses are
+            # allowed is not a caller's business.
+            raise serializers.ValidationError(_('Incorrect value'))
+        return redirect_uri
 
     def validate(self, attrs):
         try:
@@ -191,10 +210,11 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     @property
     def callback_url(self):
-        # The code was issued to the web app's callback page, so the token
-        # request has to name that address again. Pinned here rather than taken
-        # from the request: whoever posts a code does not choose it.
-        return settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
+        # Read when the serializer redeems the code, after
+        # `validate_redirect_uri` has held whatever was posted to the closed
+        # list -- the same string, because that field does not trim. A sign-in
+        # naming no callback is the web app's, which posts none.
+        return self.request.data.get('redirect_uri') or settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
 
     @property
     def client_class(self):
@@ -205,7 +225,10 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     def login(self):
         super().login()
-        if self.serializer.sign_out_url:
+        # The web app's sign-in only: the mobile app does not sign out at the
+        # service, and storing its ID token on the shared token would overwrite
+        # an active web sign-in's.
+        if self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI and self.serializer.sign_out_url:
             IbercivisAccountSignOut.objects.update_or_create(
                 token=self.token, defaults={'url': self.serializer.sign_out_url},
             )

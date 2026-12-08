@@ -26,6 +26,7 @@ from rest_framework.test import APIClient
 ISSUER = 'http://ibercivis.test/realms/citsci'
 CLIENT_ID = 'openred'
 REDIRECT_URI = 'http://openred.test/auth/ibercivis/callback'
+MOBILE_REDIRECT_URI = 'es.ibercivis.openred.test:/oauth2redirect'
 DISCOVERY = f'{ISSUER}/.well-known/openid-configuration'
 TOKEN_ENDPOINT = f'{ISSUER}/protocol/openid-connect/token'
 JWKS_URI = f'{ISSUER}/protocol/openid-connect/certs'
@@ -94,6 +95,7 @@ def basic_auth(header):
 @override_settings(
     SOCIALACCOUNT_PROVIDERS=IBERCIVIS_ACCOUNT,
     IBERCIVIS_ACCOUNT_REDIRECT_URI=REDIRECT_URI,
+    IBERCIVIS_ACCOUNT_REDIRECT_URIS=[REDIRECT_URI, MOBILE_REDIRECT_URI],
 )
 class SignInCase(TestCase):
     def setUp(self):
@@ -176,8 +178,51 @@ class RedeemingTheCode(SignInCase):
         self.assertEqual(credentials, (CLIENT_ID, 'not-a-secret'))
         self.assertNotIn('client_secret', sent)
 
-    def test_the_callback_cannot_be_chosen_by_whoever_posts(self):
-        self.sign_in(redirect_uri='http://elsewhere.test/callback', callback_url='http://elsewhere.test/')
+    def test_a_sign_in_naming_no_callback_is_taken_to_have_used_the_web_app_s(self):
+        self.sign_in()
+
+        [sent] = self.token_requests
+        self.assertEqual(sent['redirect_uri'], REDIRECT_URI)
+
+    def test_a_sign_in_naming_the_mobile_callback_is_redeemed_against_it(self):
+        response = self.sign_in(redirect_uri=MOBILE_REDIRECT_URI)
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIn('key', response.json())
+        [sent] = self.token_requests
+        self.assertEqual(sent['redirect_uri'], MOBILE_REDIRECT_URI)
+        self.assertEqual(sent['code_verifier'], 'the-verifier')
+
+    def test_a_callback_outside_the_list_is_refused_before_the_code_is_redeemed(self):
+        response = self.sign_in(redirect_uri='http://elsewhere.test/callback')
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('redirect_uri', response.json())
+        self.assertEqual(self.token_requests, [])
+        self.assertFalse(User.objects.exists())
+
+    def test_the_callback_redeemed_against_is_the_one_that_was_checked(self):
+        # Whitespace around a listed address: the field does not trim, so there
+        # is no pair of values -- one checked against the list and another sent
+        # to the service.
+        response = self.sign_in(redirect_uri=f' {MOBILE_REDIRECT_URI} ')
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('redirect_uri', response.json())
+        self.assertEqual(self.token_requests, [])
+
+    @override_settings(IBERCIVIS_ACCOUNT_REDIRECT_URIS=[REDIRECT_URI])
+    def test_the_mobile_callback_is_refused_where_no_mobile_app_is_served(self):
+        response = self.sign_in(redirect_uri=MOBILE_REDIRECT_URI)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(self.token_requests, [])
+
+    def test_dj_rest_auth_s_own_callback_field_names_nothing(self):
+        # `callback_url` is where dj-rest-auth reads a callback from in its own
+        # views. Here it comes from `redirect_uri` and the list in settings, so
+        # this one is inert.
+        self.sign_in(callback_url='http://elsewhere.test/')
 
         [sent] = self.token_requests
         self.assertEqual(sent['redirect_uri'], REDIRECT_URI)
