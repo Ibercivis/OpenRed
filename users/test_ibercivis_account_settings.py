@@ -14,10 +14,14 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
-from openred.ibercivis_account_settings import ibercivis_account_provider
+from openred.ibercivis_account_settings import (
+    ibercivis_account_provider,
+    ibercivis_account_redirect_uris,
+)
 
 ISSUER = 'http://ibercivis.test/realms/citsci'
 REDIRECT_URI = 'http://openred.test/auth/ibercivis/callback'
+MOBILE_REDIRECT_URI = 'es.ibercivis.openred.test:/oauth2redirect'
 
 # All four, as a deployment that wants this way in has to set them.
 CONFIGURED = {
@@ -74,7 +78,30 @@ class DeclaringTheProvider(SimpleTestCase):
         self.assertNotIn('IBERCIVIS_ACCOUNT_CLIENT_ID', said)
 
 
+class TheCallbacksASignInMayHaveUsed(SimpleTestCase):
+    def test_without_any_callback_none_is_allowed(self):
+        self.assertEqual(ibercivis_account_redirect_uris('', ''), [])
+
+    def test_the_web_app_s_callback_alone_when_there_is_no_mobile_app(self):
+        self.assertEqual(ibercivis_account_redirect_uris(REDIRECT_URI, ''), [REDIRECT_URI])
+
+    def test_the_mobile_callback_joins_the_list_when_it_is_set(self):
+        self.assertEqual(
+            ibercivis_account_redirect_uris(REDIRECT_URI, MOBILE_REDIRECT_URI),
+            [REDIRECT_URI, MOBILE_REDIRECT_URI],
+        )
+
+
 class WhatSettingsReads(SimpleTestCase):
+    def test_the_list_of_callbacks_is_built_from_the_two_settings(self):
+        self.assertEqual(
+            settings.IBERCIVIS_ACCOUNT_REDIRECT_URIS,
+            ibercivis_account_redirect_uris(
+                settings.IBERCIVIS_ACCOUNT_REDIRECT_URI,
+                settings.IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI,
+            ),
+        )
+
     def test_the_provider_id_is_the_name_the_rest_of_the_code_reads(self):
         # users/serializers.py filters SocialAccounts by it, and
         # users/ibercivis_account.py builds the adapter with it.

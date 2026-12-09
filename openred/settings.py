@@ -14,7 +14,10 @@ from pathlib import Path
 from decouple import config, Csv
 import os
 
-from openred.ibercivis_account_settings import ibercivis_account_provider
+from openred.ibercivis_account_settings import (
+    ibercivis_account_provider,
+    ibercivis_account_redirect_uris,
+)
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -376,10 +379,19 @@ SOCIALACCOUNT_PROVIDERS = {
 # exactly what it was: no provider, and the endpoint answers 404.
 IBERCIVIS_ACCOUNT_ISSUER = config('IBERCIVIS_ACCOUNT_ISSUER', default='')
 
-# The web app's callback page, which received the code. The token request has to
-# name the same address, and the API pins it rather than reading it from
-# whoever posts.
+# Where the React app receives the code, and the callback of a sign-in that
+# names none.
 IBERCIVIS_ACCOUNT_REDIRECT_URI = config('IBERCIVIS_ACCOUNT_REDIRECT_URI', default='')
+
+# The mobile app's callback, which the system browser hands back to the app
+# rather than to a web page. Unset on a deployment with no mobile app to serve.
+IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI = config('IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI', default='')
+
+# The closed list a posted `redirect_uri` is held to: nothing from a request
+# reaches the token request unchecked.
+IBERCIVIS_ACCOUNT_REDIRECT_URIS = ibercivis_account_redirect_uris(
+    IBERCIVIS_ACCOUNT_REDIRECT_URI, IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI,
+)
 
 IBERCIVIS_ACCOUNT_CLIENT_ID = config('IBERCIVIS_ACCOUNT_CLIENT_ID', default='')
 IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', default='')

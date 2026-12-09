@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 
 from users.models import IbercivisAccountSignOut
 from users.test_ibercivis_account_sign_in import (
-    DISCOVERY, END_SESSION_ENDPOINT, PASSWORD_SIGN_IN, SignInCase, an_id_token,
+    DISCOVERY, END_SESSION_ENDPOINT, MOBILE_REDIRECT_URI, PASSWORD_SIGN_IN, SignInCase, an_id_token,
 )
 
 SIGN_OUT = '/dj-rest-auth/logout/'
@@ -33,8 +33,8 @@ class SignOutCase(SignInCase):
     def sign_out(self, key):
         return self.client_with(key).post(SIGN_OUT, format='json')
 
-    def signed_in(self, id_token=None):
-        response = self.sign_in(id_token)
+    def signed_in(self, id_token=None, **posted):
+        response = self.sign_in(id_token, **posted)
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()['key']
 
@@ -75,6 +75,14 @@ class SigningOutOfTheWebApp(SignOutCase):
 
         self.assertEqual(self.id_token_hint(self.sign_out(key)), [at_home])
 
+    def test_a_mobile_sign_in_leaves_the_web_sign_in_s_id_token_alone(self):
+        browser = an_id_token(sid='the-browser-s-session')
+        phone = an_id_token(sid='the-phone-s-session')
+        key = self.signed_in(browser)
+        self.assertEqual(self.signed_in(phone, redirect_uri=MOBILE_REDIRECT_URI), key)
+
+        self.assertEqual(self.id_token_hint(self.sign_out(key)), [browser])
+
 
 class SigningOutWithNothingToEndAtTheService(SignOutCase):
     """The answer every sign-out got before: the token deleted, and no address."""
@@ -95,6 +103,11 @@ class SigningOutWithNothingToEndAtTheService(SignOutCase):
         self.assertEqual(response.status_code, 200, response.content)
 
         self.assert_signed_out_as_before(response.json()['key'])
+
+    def test_the_mobile_app_s_sign_in(self):
+        phone = self.signed_in(redirect_uri=MOBILE_REDIRECT_URI)
+
+        self.assert_signed_out_as_before(phone)
 
     def test_another_token_of_an_account_that_signed_out_of_its_ibercivis_sign_in(self):
         # Signed out, then back in with a password: the address went with the first token.
