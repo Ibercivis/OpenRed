@@ -108,10 +108,14 @@ class AcceptLinkSerializer(serializers.Serializer):
             raise serializers.ValidationError({'link_ticket': [_('Incorrect value')]}) from refused
 
         # Locked, then held to every condition again: the address may have
-        # changed hands, or another sign-in linked it, while the step was open.
+        # changed hands, or this Ibercivis account linked another account
+        # through a second offer, while the step was open.
         claims = pending['claims']
         user = get_user_model().objects.select_for_update().filter(pk=pending['user']).first()
-        if user is None or account_to_link(claims) != user:
+        known = SocialAccount.objects.filter(
+            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=claims['sub'],
+        ).exists()
+        if user is None or known or account_to_link(claims) != user:
             raise serializers.ValidationError(ADDRESS_IN_USE)
 
         account = SocialAccount.objects.create(

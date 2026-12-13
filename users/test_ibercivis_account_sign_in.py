@@ -589,6 +589,19 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertEqual(SocialAccount.objects.count(), 1)
         self.assertEqual(Token.objects.count(), 1)
 
+    def test_an_ibercivis_account_links_one_account_only(self):
+        other = User.objects.create_user('other', 'other@openred.invalid', 'another-password')
+        EmailAddress.objects.create(user=other, email='other@openred.invalid', verified=True, primary=True)
+        first = self.offer()
+        second = self.offer(id_token=an_id_token(email='other@openred.invalid'))
+
+        self.assertEqual(self.accept(first).status_code, 200)
+        response = self.accept(second)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('non_field_errors', response.json())
+        self.assertEqual(SocialAccount.objects.get().user, self.veteran)
+
     def test_on_the_web_the_sign_out_is_kept_as_after_any_sign_in(self):
         key = self.accept(self.offer()).json()['key']
 

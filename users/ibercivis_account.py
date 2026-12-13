@@ -273,7 +273,7 @@ class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
                 return super().post(request, *args, **kwargs)
         except IntegrityError as refused:
             # Another sign-in took this Ibercivis account while the step was open.
-            raise serializers.ValidationError(ADDRESS_IN_USE) from refused
+            raise serializers.ValidationError({'non_field_errors': [ADDRESS_IN_USE]}) from refused
 
 
 class IbercivisAccountLogoutView(LogoutView):
