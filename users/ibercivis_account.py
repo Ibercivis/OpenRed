@@ -38,6 +38,10 @@ neither does on its own, and nothing more:
   included, against the API token it answers with, and the sign-out with that
   token answers with the address. A person has one API token here, so what is
   kept is the address of their latest Ibercivis sign-in on the web.
+* an arrival at an address an account here already holds is either refused or,
+  with `IBERCIVIS_ACCOUNT_LINKING` on, offered the link to that account.
+  dj-rest-auth refuses it outright, so the decision is taken here, before allauth
+  signs anybody in. `users/account_link.py` has the rest.
 """
 import functools
 import logging
@@ -50,11 +54,15 @@ from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectOA
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
+from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
+from rest_framework.response import Response
 
+from users.account_link import ADDRESS_IN_USE, AcceptLinkSerializer, LinkOffered, account_to_link
 from users.models import IbercivisAccountSignOut
 
 
@@ -65,10 +73,6 @@ from users.models import IbercivisAccountSignOut
 # Never the code or the token, and not the address either, which is the one
 # refusal that is somebody's own business rather than a fault of the deployment.
 logger = logging.getLogger(__name__)
-
-
-# dj-rest-auth's own message, so it translates the same way.
-ADDRESS_IN_USE = _('User is already registered with this e-mail address.')
 
 
 # The ID token claims kept on the SocialAccount. `sub` is its uid, `email` and
@@ -173,6 +177,17 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
         if end_session_endpoint:
             # `complete_login` has refused an answer with no ID token in it.
             self.sign_out_url = build_sign_out_url(end_session_endpoint, response['id_token'])
+
+        known = SocialAccount.objects.filter(
+            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=login.account.uid,
+        ).exists()
+        if not known:
+            claims = login.account.extra_data
+            user = account_to_link(claims['email'])
+            if user:
+                # Kept in the offer only for the web app, as `IbercivisAccountLoginView.login` keeps it.
+                web = self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
+                raise LinkOffered(user, claims, self.sign_out_url if web else None)
         return login
 
     def validate_redirect_uri(self, redirect_uri):
@@ -239,6 +254,26 @@ class IbercivisAccountLoginView(SocialLoginView):
         except SocialApp.DoesNotExist as unconfigured:
             # No IBERCIVIS_ACCOUNT_ISSUER: the way in does not exist on this deployment.
             raise NotFound() from unconfigured
+        except LinkOffered as offered:
+            # Nothing written and no token: the person has not answered yet.
+            return Response(offered.offer, status=202, headers={'Cache-Control': 'no-store'})
+
+
+class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
+    """The answer to the offer: links the two accounts and signs in, as a sign-in would.
+
+    Posted with the offer's `link_ticket` and the `wording` the client showed.
+    Answers with the same `{key}`.
+    """
+    serializer_class = AcceptLinkSerializer
+
+    def post(self, request, *args, **kwargs):
+        try:
+            with transaction.atomic():
+                return super().post(request, *args, **kwargs)
+        except IntegrityError as refused:
+            # Another sign-in took this Ibercivis account while the step was open.
+            raise serializers.ValidationError(ADDRESS_IN_USE) from refused
 
 
 class IbercivisAccountLogoutView(LogoutView):

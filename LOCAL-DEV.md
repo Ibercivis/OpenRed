@@ -302,6 +302,7 @@ second way in, next to the email and password, and it is off unless these are se
 | `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET` | This API's client at the service. |
 | `IBERCIVIS_ACCOUNT_REDIRECT_URI` | The React app's callback page, `<app>/auth/ibercivis/callback`. |
 | `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` | The Flutter client's callback, a scheme of its own: `es.ibercivis.openred:/oauth2redirect`. Unset where there is no mobile app to serve. |
+| `IBERCIVIS_ACCOUNT_LINKING` | `True` offers an arrival at an address an account here already holds the link to that account. Off by default; see below. |
 
 Set the issuer and leave `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET`, or
 `IBERCIVIS_ACCOUNT_REDIRECT_URI` empty and the API refuses to start, naming them
@@ -353,10 +354,42 @@ What an account created this way is:
 - Keyed by the identifier the service sends. Nothing about how the person signed in there — with
   Google, with a password held by the service — is stored: `users/ibercivis_account.py` keeps four
   claims and drops the rest.
-- **Refused when an account here already holds the address**, under `email`: no second account, and
-  no linking by address. That account keeps signing in with its password, untouched.
+- **Never a second account at an address an account here already holds.** That arrival is refused,
+  or offered the link to that account; the next section says which.
 - **Refused when the service sends no address at all**, which it can: an account here has one.
   Refused too when it sends no identifier, which would leave nothing to key the account by.
+
+### An account that already exists
+
+With `IBERCIVIS_ACCOUNT_LINKING` off, an arrival at an address an account here already holds is
+refused with 400 under `email`, and that account keeps signing in as before.
+
+On, the sign-in answers **202** with `{link_ticket, email}` and no token. The React app and the
+Flutter client show a step asking whether to link the Ibercivis account to that account. Accepting
+posts `{link_ticket, wording}` to `POST /dj-rest-auth/ibercivis/link/`, which links the two and
+answers with the usual `{key}`. Later Ibercivis sign-ins land on the account without asking.
+Declining posts nothing, so nothing is written. The account keeps its devices, tracks and
+measurements, because none of them is moved: the Ibercivis account is attached to the account that
+already owns them.
+
+The link is offered only when exactly one account holds the address, compared without regard to
+letter case, in both `auth_user` and allauth's `account_emailaddress`. That account must be active,
+must have confirmed the address, and must not already have an Ibercivis account. Otherwise the
+arrival is refused under `email`, as with the switch off. Every condition is checked again when the
+answer arrives. An offer lasts five minutes and links once.
+
+`wording` names the version of the step's text the client showed. `IBERCIVIS_ACCOUNT_LINK_WORDING`
+in `openred/settings.py` holds the current one, and the React app and the Flutter client hold the same
+string. An answer naming another version is refused. `IbercivisAccountLink` records the version
+accepted and when. **The text is a placeholder** until the wording shared by the Ibercivis sites is
+agreed. When it is, the version changes in all three places together.
+
+**Leave the switch off outside local testing** until the Ibercivis sites close their own sign-ins
+together and leave only this one. Turning it off again stops new links. An account already linked
+keeps signing in through Ibercivis.
+
+To try it locally, sign in with an Ibercivis account at the address of a seeded account. The seeded
+accounts have confirmed addresses.
 
 ### What this verifies
 
@@ -380,8 +413,8 @@ it has not been made. `users/test_registration_stays_open.py` guards it until th
 
 **`POST /dj-rest-auth/google/` still creates accounts**, for the same reason: the Flutter client
 calls it too, and an account made through it has no password and no other way in. It also still
-connects a new Google login to an account that already holds the address, which the Ibercivis
-account deliberately does not — `users/adapters.py` carries the list and the reasoning.
+connects a new Google login to an account that already holds the address without asking, which the
+Ibercivis account does not — `users/adapters.py` carries the list and the reasoning.
 
 **An account created this way is named after its address**, as the ones registered through this
 API's own form have always been. It was named `user`, and the next one `user_1`:
