@@ -42,8 +42,9 @@ def account_to_link(claims):
     Raises the refusal when an account holds it but cannot be linked: linking is
     off, the service did not say it confirmed the address, two accounts hold it
     in any letter case, it was never confirmed on that account, or that account
-    already has an Ibercivis account. Both of allauth's tables are read, because
-    rows made outside allauth reach only `auth_user.email`.
+    already has an Ibercivis account. Both tables are read, Django's `auth_user`
+    and allauth's `account_emailaddress`, because rows made outside allauth reach
+    only `auth_user.email`.
     """
     email = claims['email']
     users = list(get_user_model().objects.filter(email__iexact=email)[:2])
