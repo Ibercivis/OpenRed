@@ -48,13 +48,12 @@ import logging
 from urllib.parse import urlencode, urlsplit
 
 from allauth.socialaccount.internal.jwtkit import lookup_kid_jwk, verify_and_decode
-from allauth.socialaccount.models import SocialApp
+from allauth.socialaccount.models import SocialAccount, SocialApp
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectOAuth2Adapter
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
 from dj_rest_auth.registration.views import SocialLoginView
 from dj_rest_auth.views import LogoutView
-from allauth.socialaccount.models import SocialAccount
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils.translation import gettext_lazy as _
@@ -183,9 +182,10 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
         ).exists()
         if not known:
             claims = login.account.extra_data
-            user = account_to_link(claims['email'])
+            user = account_to_link(claims)
             if user:
-                # Kept in the offer only for the web app, as `IbercivisAccountLoginView.login` keeps it.
+                # Kept in the offer only for the web app, as
+                # `IbercivisAccountLoginView.login` keeps it.
                 web = self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
                 raise LinkOffered(user, claims, self.sign_out_url if web else None)
         return login

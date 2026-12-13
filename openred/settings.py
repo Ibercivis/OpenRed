@@ -401,9 +401,8 @@ IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', defa
 # identifier for the profile screen.
 IBERCIVIS_ACCOUNT_PROVIDER = 'ibercivis'
 
-# Whether an Ibercivis account arriving at an address an account here already
-# holds is offered the link to that account (users/account_link.py). Off, it is
-# refused, and accounts already linked keep signing in.
+# What it switches is described in users/account_link.py. Off, accounts already
+# linked keep signing in.
 IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', default=False, cast=bool)
 
 # The version of the wording the React app and the Flutter client show when they

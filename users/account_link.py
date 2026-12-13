@@ -35,20 +35,24 @@ ADDRESS_IN_USE = _('User is already registered with this e-mail address.')
 OFFER_LIFETIME = 300
 
 
-def account_to_link(email):
-    """The one account that may be linked at `email`, None if no account holds it.
+def account_to_link(claims):
+    """The one account that may be linked at the address in `claims`, None if no
+    account holds it.
 
     Raises the refusal when an account holds it but cannot be linked: linking is
-    off, two accounts hold the address in any letter case, the address was never
-    confirmed on that account, or that account already has an Ibercivis account.
-    Both of allauth's tables are read, because rows made outside allauth reach
-    only `auth_user.email`.
+    off, the service did not say it confirmed the address, two accounts hold it
+    in any letter case, it was never confirmed on that account, or that account
+    already has an Ibercivis account. Both of allauth's tables are read, because
+    rows made outside allauth reach only `auth_user.email`.
     """
+    email = claims['email']
     users = list(get_user_model().objects.filter(email__iexact=email)[:2])
     addresses = EmailAddress.objects.filter(email__iexact=email)
     if not users and not addresses.exists():
         return None
-    if not settings.IBERCIVIS_ACCOUNT_LINKING or len(users) != 1:
+    if (not settings.IBERCIVIS_ACCOUNT_LINKING
+            or claims.get('email_verified') is not True
+            or len(users) != 1):
         raise serializers.ValidationError(ADDRESS_IN_USE)
     [user] = users
     if (not user.is_active
@@ -107,7 +111,7 @@ class AcceptLinkSerializer(serializers.Serializer):
         # changed hands, or another sign-in linked it, while the step was open.
         claims = pending['claims']
         user = get_user_model().objects.select_for_update().filter(pk=pending['user']).first()
-        if user is None or account_to_link(claims['email']) != user:
+        if user is None or account_to_link(claims) != user:
             raise serializers.ValidationError(ADDRESS_IN_USE)
 
         account = SocialAccount.objects.create(

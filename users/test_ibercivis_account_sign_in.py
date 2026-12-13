@@ -409,8 +409,7 @@ class AnAddressAlreadyInUse(SignInCase):
 
 LINK = '/dj-rest-auth/ibercivis/link/'
 
-# The version of the wording the React app and the Flutter client show on the
-# step that offers the link. The API records it with the acceptance.
+# Stands in for `IBERCIVIS_ACCOUNT_LINK_WORDING`, which these tests set.
 WORDING = '2026-12-placeholder'
 
 
@@ -441,7 +440,6 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertFalse(Token.objects.exists())
         self.assertFalse(SocialAccount.objects.exists())
         self.assertEqual(list(User.objects.values_list('username', flat=True)), ['veteran'])
-
 
     def accept(self, offer, wording=WORDING):
         return APIClient().post(
@@ -485,7 +483,6 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
 
-
     def assert_refused(self, response):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertNotIn('key', response.json())
@@ -506,6 +503,12 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         EmailAddress.objects.create(user=twin, email=SAYS['email'].upper(), verified=False)
 
         self.assert_refused(self.sign_in())
+
+    def test_an_address_the_service_did_not_confirm_is_refused(self):
+        self.assert_refused(self.sign_in(an_id_token(email_verified=False)))
+
+    def test_an_address_the_service_said_nothing_about_is_refused(self):
+        self.assert_refused(self.sign_in(an_id_token(email_verified=None)))
 
     def test_an_address_never_confirmed_here_is_refused(self):
         EmailAddress.objects.filter(user=self.veteran).update(verified=False)

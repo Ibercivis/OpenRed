@@ -302,7 +302,7 @@ second way in, next to the email and password, and it is off unless these are se
 | `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET` | This API's client at the service. |
 | `IBERCIVIS_ACCOUNT_REDIRECT_URI` | The React app's callback page, `<app>/auth/ibercivis/callback`. |
 | `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` | The Flutter client's callback, a scheme of its own: `es.ibercivis.openred:/oauth2redirect`. Unset where there is no mobile app to serve. |
-| `IBERCIVIS_ACCOUNT_LINKING` | `True` offers an arrival at an address an account here already holds the link to that account. Off by default; see below. |
+| `IBERCIVIS_ACCOUNT_LINKING` | Off by default. "An account that already exists" below says what `True` does. |
 
 Set the issuer and leave `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET`, or
 `IBERCIVIS_ACCOUNT_REDIRECT_URI` empty and the API refuses to start, naming them
@@ -373,8 +373,9 @@ measurements, because none of them is moved: the Ibercivis account is attached t
 already owns them.
 
 The link is offered only when exactly one account holds the address, compared without regard to
-letter case, in both `auth_user` and allauth's `account_emailaddress`. That account must be active,
-must have confirmed the address, and must not already have an Ibercivis account. Otherwise the
+letter case, in both `auth_user` and allauth's `account_emailaddress`, and the ID token says the
+service confirmed it (`email_verified`). That account must be active, must have confirmed the
+address, and must not already have an Ibercivis account. Otherwise the
 arrival is refused under `email`, as with the switch off. Every condition is checked again when the
 answer arrives. An offer lasts five minutes and links once.
 
@@ -382,7 +383,7 @@ answer arrives. An offer lasts five minutes and links once.
 in `openred/settings.py` holds the current one, and the React app and the Flutter client hold the same
 string. An answer naming another version is refused. `IbercivisAccountLink` records the version
 accepted and when. **The text is a placeholder** until the wording shared by the Ibercivis sites is
-agreed. When it is, the version changes in all three places together.
+agreed.
 
 **Leave the switch off outside local testing** until the Ibercivis sites close their own sign-ins
 together and leave only this one. Turning it off again stops new links. An account already linked
