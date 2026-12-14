@@ -6,7 +6,15 @@ with customized list displays, filters, and computed fields.
 """
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Project, Mission, Campaign
+from .models import Project, Mission, Campaign, UserGroup
+
+
+@admin.register(UserGroup)
+class UserGroupAdmin(admin.ModelAdmin):
+    list_display = ['name', 'get_user_count', 'created_by', 'created_at']
+    list_filter = ['created_at', 'created_by']
+    search_fields = ['name', 'description']
+    filter_horizontal = ['users']
 
 
 @admin.register(Project)
@@ -161,11 +169,11 @@ class CampaignAdmin(admin.ModelAdmin):
         - end_date: End date
         - measurement_count: Total measurements (computed)
     """
-    list_display = ('name', 'mission', 'get_project', 'start_date', 'end_date', 'measurement_count')
+    list_display = ('name', 'mission', 'get_project', 'get_total_participants_count', 'start_date', 'end_date', 'measurement_count')
     list_filter = ('mission', 'mission__project', 'start_date', 'end_date', 'created_at')
     search_fields = ('name', 'description', 'mission__name')
     readonly_fields = ('created_at',)
-    filter_horizontal = ('participants',)
+    filter_horizontal = ('participants', 'user_groups')
     
     def get_project(self, obj):
         """
