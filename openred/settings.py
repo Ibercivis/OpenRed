@@ -11,7 +11,7 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
 from pathlib import Path
-from decouple import config
+from decouple import config, Csv
 import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -22,12 +22,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-j4%fow6!6o+e35fnjd&hpvvfhsud!llj=jlej5@mpcqkzdj7lg'
+SECRET_KEY = config('SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = config('DEBUG', default=False, cast=bool)
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
+
+# Frontend URL configuration
+FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 
 SITE_ID = 1
 
@@ -43,31 +46,41 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    #'django_extensions', for model.png
+    'django.contrib.sites',  # Necesario para sites framework
+    'django.contrib.gis',  # GeoDjango para soporte PostGIS
+    'django_extensions', #for model.png
+    
+    # CORS headers
+    'corsheaders',
 
     # Allauth apps
     'allauth',
     'allauth.account',
     'allauth.socialaccount',
     'allauth.socialaccount.providers.google',
+    'dj_rest_auth',  # Agregar el módulo principal
+    'dj_rest_auth.registration',
+    'rest_framework.authtoken',
+
+    # Email backends
+    'django_ses',
 
     # Other apps
     'rest_framework',
-    'drf_yasg',
+    'drf_spectacular',  # OpenAPI 3.0 schema generation
     'django_bootstrap5',
+    'django_rq',  # RQ for background tasks
 
     # Custom apps
     'devices',
     'measures',
     'missions',
-    'frontend',
-
-
-    
+    'users',  # Agregamos la app users
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # CORS debe ir ANTES de CommonMiddleware
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -104,10 +117,21 @@ WSGI_APPLICATION = 'openred.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/3.2/ref/settings/#databases
 
+#DATABASES = {
+#    'default': {
+#        'ENGINE': 'django.db.backends.sqlite3',
+#        'NAME': BASE_DIR / 'db.sqlite3',
+##    }
+#}
+
 DATABASES = {
     'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'ENGINE': 'django.contrib.gis.db.backends.postgis',  # PostGIS backend for spatial support
+        'NAME': config('DB_NAME', default='openred_db'),
+        'USER': config('DB_USER', default='openred_user'),
+        'PASSWORD': config('DB_PASSWORD', default='openred'),
+        'HOST': config('DB_HOST', default='localhost'),
+        'PORT': config('DB_PORT', default='5434'),
     }
 }
 
@@ -138,38 +162,173 @@ AUTHENTICATION_BACKENDS = [
     # `allauth` specific authentication methods
     'allauth.account.auth_backends.AuthenticationBackend',
 ]
-# Redirect after login/logout
-LOGIN_REDIRECT_URL = '/'
-LOGOUT_REDIRECT_URL = '/'
+# No usar redirecciones HTML - todo se maneja via API
+# LOGIN_REDIRECT_URL = '/'  # No necesario para API
+# LOGOUT_REDIRECT_URL = '/'  # No necesario para API
 
-# Email confirmation settings
-ACCOUNT_EMAIL_VERIFICATION = 'mandatory'  # Options: "none", "optional", "mandatory"
+# Account settings
 ACCOUNT_EMAIL_REQUIRED = True
+ACCOUNT_EMAIL_VERIFICATION = 'mandatory'  # Para registro tradicional
+ACCOUNT_USERNAME_REQUIRED = False  # Login solo con email
+ACCOUNT_AUTHENTICATION_METHOD = 'email'  # Login con email, no username
+ACCOUNT_USER_MODEL_USERNAME_FIELD = 'username'  # Usar username
+ACCOUNT_CONFIRM_EMAIL_ON_GET = False  # No confirmar automáticamente con GET
+ACCOUNT_EMAIL_CONFIRMATION_HMAC = False  # Usar formato de key simple
 
-# Username behavior
-ACCOUNT_USERNAME_REQUIRED = False  # If you want to log in with email only
-ACCOUNT_AUTHENTICATION_METHOD = 'email'  # 'username' or 'username_email'
+# Generar username automáticamente basado en email
+ACCOUNT_ADAPTER = 'users.adapters.EmailUsernameAdapter'
+SOCIALACCOUNT_ADAPTER = 'users.adapters.AutoConnectSocialAccountAdapter'
+ACCOUNT_USERNAME_VALIDATORS = []  # Eliminar validadores de username
 
-# Allow signup via social accounts
+# Social account settings (Google OAuth)
 SOCIALACCOUNT_QUERY_EMAIL = True
-SOCIALACCOUNT_LOGIN_ON_GET = True
-ACCOUNT_LOGOUT_REDIRECT_URL = "/"
-ACCOUNT_LOGOUT_ON_GET = True
+SOCIALACCOUNT_AUTO_SIGNUP = True  # Login/registro automático con Google
+SOCIALACCOUNT_EMAIL_VERIFICATION = 'none'  # Google ya verificó el email
 
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = config('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
-DEFAULT_FROM_EMAIL = 'Soporte OpenRed <no-reply@openred.com>'
+# Amazon SES Email Configuration
+EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.console.EmailBackend')
 
+# AWS Credentials (mejor usar IAM roles en producción)
+AWS_ACCESS_KEY_ID = config('AWS_ACCESS_KEY_ID', default='')
+AWS_SECRET_ACCESS_KEY = config('AWS_SECRET_ACCESS_KEY', default='')
+AWS_SES_REGION_NAME = config('AWS_SES_REGION_NAME', default='eu-central-1')  # Región donde está configurado SES
+AWS_SES_REGION_ENDPOINT = config('AWS_SES_REGION_ENDPOINT', default=f'email.{AWS_SES_REGION_NAME}.amazonaws.com')
+
+# Configuración adicional de SES
+AWS_SES_AUTO_THROTTLE = 0.5  # Limitar el envío para evitar rate limits
+AWS_SES_CONFIGURATION_SET = config('AWS_SES_CONFIGURATION_SET', default=None)  # Opcional: para analytics
+
+# Email settings
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@ibercivis.es')
+SERVER_EMAIL = config('SERVER_EMAIL', default='noreply@ibercivis.es')
+
+# Configuración de dj-rest-auth
+REST_AUTH = {
+    'REGISTER_SERIALIZER': 'users.serializers.CustomRegisterSerializer',
+    'PASSWORD_RESET_SERIALIZER': 'users.serializers.CustomPasswordResetSerializer',
+    'USER_DETAILS_SERIALIZER': 'users.serializers.UserSerializer',
+    'SESSION_LOGIN': False,  # Para API pura sin cookies de sesión
+    'USE_JWT': False,  # Usar tokens en lugar de JWT
+    'TOKEN_MODEL': 'rest_framework.authtoken.models.Token',
+}
+
+# Configuración para password reset
+PASSWORD_RESET_TIMEOUT = 3600  # 1 hora para que expire el link
+
+# ====================
+# REST Framework Configuration
+# ====================
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',  # Para el browsable API
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticatedOrReadOnly',  # Lectura pública, escritura requiere autenticación
+    ],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',  # Use drf-spectacular for schema generation
+    # Throttling is opt-in per view (ScopedRateThrottle); public reads are not throttled.
+    'DEFAULT_THROTTLE_RATES': {
+        # Track uploads (RCTRK + JSON), per authenticated user. Counter lives in CACHES (Redis),
+        # so the limit is shared across gunicorn workers.
+        'track_upload': config('TRACK_UPLOAD_RATE', default='30/hour'),
+    },
+}
+
+# ====================
+# API Documentation (drf-spectacular)
+# ====================
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'OpenRed API',
+    'DESCRIPTION': 'API for managing environmental measurement data collection - radiation, light pollution, and more.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'CONTACT': {
+        'name': 'Ibercivis - OpenRed Team',
+        'email': 'frasanz@ibercivis.es',
+        'url': 'https://github.com/Ibercivis/OpenRed',
+    },
+    'LICENSE': {
+        'name': 'EUPL 1.2',
+        'url': 'https://joinup.ec.europa.eu/collection/eupl/eupl-text-eupl-12',
+    },
+    'COMPONENT_SPLIT_REQUEST': True,
+    'SCHEMA_PATH_PREFIX': r'/api/',
+    'SECURITY': [{
+        'tokenAuth': [],
+    }],
+    'SERVERS': [
+        {'url': 'http://development.ibercivis.es:8000', 'description': 'Development server'},
+        {'url': 'https://api.open-red.es', 'description': 'Production server'},
+    ],
+}
+
+# ====================
+# CORS Configuration
+# ====================
+if DEBUG:
+    # Desarrollo: permitir todos los orígenes
+    CORS_ALLOW_ALL_ORIGINS = True
+    CORS_ALLOW_CREDENTIALS = True
+else:
+    # Producción: solo FRONTEND_URL
+    CORS_ALLOWED_ORIGINS = [config('FRONTEND_URL')]
+    CORS_ALLOW_CREDENTIALS = True
+
+# Let browser clients read the download filename (track ZIP export)
+CORS_EXPOSE_HEADERS = ['Content-Disposition']
+
+CORS_ALLOW_METHODS = [
+    'DELETE',
+    'GET',
+    'OPTIONS',
+    'PATCH',
+    'POST',
+    'PUT',
+]
+
+CORS_ALLOW_HEADERS = [
+    'accept',
+    'accept-encoding',
+    'authorization',
+    'content-type',
+    'dnt',
+    'origin',
+    'user-agent',
+    'x-csrftoken',
+    'x-requested-with',
+]
+
+# ====================
+# CSRF Configuration
+# ====================
+if DEBUG:
+    # Desarrollo: permitir acceso desde múltiples orígenes locales
+    CSRF_TRUSTED_ORIGINS = [
+        'http://localhost:8001',
+        'http://127.0.0.1:8001',
+        'http://192.168.1.2:8001',
+        'http://localhost:3000',
+        'http://127.0.0.1:3000',
+        'http://192.168.1.2:3000',
+    ]
+else:
+    # Producción: solo FRONTEND_URL
+    CSRF_TRUSTED_ORIGINS = [config('FRONTEND_URL')]
+
+# ====================
+# Social Auth Configuration
+# ====================
 SOCIALACCOUNT_PROVIDERS = {
     'google': {
-        'SCOPE': ['profile', 'email'],
-        'AUTH_PARAMS': {'access_type': 'online'},
-        'CLIENT_ID': config('GOOGLE_CLIENT_ID', default=''),  # Fetch from environment variable
-        'SECRET': config('GOOGLE_CLIENT_SECRET', default=''),  # Fetch from environment variable
+        'SCOPE': [
+            'profile',
+            'email',
+        ],
+        'AUTH_PARAMS': {
+            'access_type': 'online',
+        },
+        'VERIFIED_EMAIL': True,  # Asumir que los emails de Google están verificados
     }
 }
 
@@ -177,12 +336,57 @@ SOCIALACCOUNT_PROVIDERS = {
 MAPBOX_ACCESS_TOKEN = config('MAPBOX_ACCESS_TOKEN', default='') # Fetch from environment variable
 OSR_API_KEY = config('OSR_API_KEY', default='') # Fetch from environment variable
 
+# Correos que reciben un aviso cada vez que termina de procesarse un track
+# (completado o fallido). Lista separada por comas; vacío = no avisar.
+TRACK_UPLOAD_NOTIFY_EMAILS = [
+    e.strip() for e in config(
+        'TRACK_UPLOAD_NOTIFY_EMAILS',
+        default='frasanz@ibercivis.es,dlisbona@ibercivis.es,germangil@ibercivis.es',
+    ).split(',') if e.strip()
+]
+# Proyectos (por nombre) cuyos tracks NO generan aviso, p.ej. el de pruebas
+TRACK_UPLOAD_NOTIFY_EXCLUDE_PROJECTS = [
+    e.strip() for e in config(
+        'TRACK_UPLOAD_NOTIFY_EXCLUDE_PROJECTS', default='radiation-test'
+    ).split(',') if e.strip()
+]
+
+# ====================
+# Security Settings (HTTPS/SSL - Production Only)
+# ====================
+if not DEBUG:
+    SECURE_SSL_REDIRECT = config('SECURE_SSL_REDIRECT', default=True, cast=bool)
+    SECURE_HSTS_SECONDS = config('SECURE_HSTS_SECONDS', default=31536000, cast=int)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = config('SECURE_HSTS_INCLUDE_SUBDOMAINS', default=True, cast=bool)
+    SECURE_HSTS_PRELOAD = config('SECURE_HSTS_PRELOAD', default=True, cast=bool)
+    SESSION_COOKIE_SECURE = config('SESSION_COOKIE_SECURE', default=True, cast=bool)
+    CSRF_COOKIE_SECURE = config('CSRF_COOKIE_SECURE', default=True, cast=bool)
+
 
 
 # Internationalization
 # https://docs.djangoproject.com/en/3.2/topics/i18n/
 
 LANGUAGE_CODE = 'es'
+
+LANGUAGES = [
+    ('en', 'English'),
+    ('es', 'Español'),
+]
+
+LOCALE_PATHS = [BASE_DIR / 'locale']
+
+# Language used for generated PDF reports when the request does not carry an
+# explicit ``lang`` query parameter nor an Accept-Language header we support.
+REPORT_DEFAULT_LANGUAGE = os.environ.get('REPORT_DEFAULT_LANGUAGE', 'en')
+
+# User-Agent sent when fetching OpenStreetMap basemap tiles for PDF report maps.
+# OSM's tile usage policy blocks generic/anonymous agents (HTTP 403 "Access
+# blocked" tiles), so identify the app and give a contact address.
+OSM_TILE_USER_AGENT = os.environ.get(
+    'OSM_TILE_USER_AGENT',
+    'OpenRed-API/1.0 (+https://api.open-red.es; noreply@ibercivis.es)',
+)
 
 TIME_ZONE = 'UTC'
 
@@ -207,7 +411,242 @@ STATICFILES_DIRS = [
     BASE_DIR / 'static',  # This is an optional folder for custom static files
 ]
 
+# ====================
+# Media Files Configuration
+# ====================
+
+# URL that handles the media served from MEDIA_ROOT
+MEDIA_URL = '/media/'
+
+# Absolute filesystem path to the directory that will hold user-uploaded files
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# ====================
+# RQ (Redis Queue) Configuration
+# ====================
+
+# ====================
+# Cache (Redis, same DB slot as RQ)
+# ====================
+# Used by DRF throttling. Keys are prefixed so they never collide with RQ's.
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': 'redis://{}:{}/{}'.format(
+            config('REDIS_HOST', default='localhost'),
+            config('REDIS_PORT', default=6379, cast=int),
+            config('REDIS_DB', default=4, cast=int),
+        ),
+        'KEY_PREFIX': 'openred',
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+            'SOCKET_CONNECT_TIMEOUT': 2,
+            'SOCKET_TIMEOUT': 2,
+            # Never let a Redis hiccup turn into a 500 on an API call.
+            'IGNORE_EXCEPTIONS': True,
+        },
+    }
+}
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+
+RQ_QUEUES = {
+    'openred-tracks': {
+        'HOST': config('REDIS_HOST', default='localhost'),
+        'PORT': config('REDIS_PORT', default=6379, cast=int),
+        # DB 4 is openred's slot on this host's shared Redis. Do NOT use 0:
+        # rq-scheduler's scheduled-jobs key is per-DB, not per-queue, so sharing a
+        # DB lets one project's job re-registration wipe the others'.
+        'DB': config('REDIS_DB', default=4, cast=int),
+        'DEFAULT_TIMEOUT': '10m',  # 10 minutes timeout for track processing
+    },
+    'openred-weather': {
+        'HOST': config('REDIS_HOST', default='localhost'),
+        'PORT': config('REDIS_PORT', default=6379, cast=int),
+        'DB': config('REDIS_DB', default=4, cast=int),  # openred's slot — see openred-tracks above
+        'DEFAULT_TIMEOUT': '30m',  # 30 minutes timeout for weather fetching
+    },
+    # Periodic emails (monthly report, personal digest): heavy (matplotlib, map tiles,
+    # geocoding) and slow, so they get their own queue and worker instead of competing
+    # with track processing (openred-tracks) or the weather/station watchdog (openred-weather).
+    'openred-emails': {
+        'HOST': config('REDIS_HOST', default='localhost'),
+        'PORT': config('REDIS_PORT', default=6379, cast=int),
+        'DB': config('REDIS_DB', default=4, cast=int),  # openred's slot — see openred-tracks above
+        'DEFAULT_TIMEOUT': '60m',
+    },
+}
+
+# RQ Scheduler - Periodic tasks
+# ====================
+# Scheduled jobs will be executed by rqscheduler
+# Run: python manage.py rqscheduler
+
+RQ_SHOW_ADMIN_LINK = True  # Show RQ link in admin
+
+# Scheduled jobs configuration
+# To activate: python manage.py rqscheduler (in separate terminal)
+from datetime import timedelta
+
+# GHS-SMOD Degree of Urbanisation raster (see measures/urban_class.py).
+# Download with: python manage.py urban_class fetch
+GHS_SMOD_PATH = config('GHS_SMOD_PATH',
+                       default=str(BASE_DIR / 'data' / 'ghsl' / 'GHS_SMOD_E2025_GLOBE_R2023A_54009_1000_V1_0.tif'))
+
+RQ_JOBS = {
+    # Urban class (city / town / rural) for light-pollution measurements lacking it.
+    'assign_pending_urban_class': {
+        'func': 'measures.urban_class.assign_pending_urban_class',
+        'kwargs': {'limit': 20000},
+        'interval': 600,  # Every 10 minutes
+        'repeat': None,
+        'timeout': 300,
+        'result_ttl': 500,
+    },
+    # Step 1: bucket every measurement lacking a weather_cache (tracks / movement /
+    # stations) into its (H3 cell + hour) WeatherCache. Runs ahead of the fetch.
+    'assign_pending_weather_buckets': {
+        'func': 'measures.tasks.assign_pending_weather_buckets',
+        'kwargs': {
+            'limit': 5000,  # Measurements processed per model per run
+        },
+        'interval': 300,  # Every 5 minutes
+        'repeat': None,  # Repeat indefinitely
+        'timeout': 300,  # 5 minute timeout
+        'result_ttl': 500,
+    },
+    # Step 2: fetch weather from Open-Meteo for pending WeatherCache buckets.
+    'fetch_pending_weather': {
+        'func': 'measures.tasks.fetch_pending_weather',
+        'kwargs': {
+            'limit': 100,  # Process up to 100 entries per run
+            'max_attempts': 3,  # Skip entries with 3+ failed attempts
+        },
+        'interval': 300,  # Every 5 minutes
+        'repeat': None,  # Repeat indefinitely
+        'timeout': 300,  # 5 minute timeout
+        'result_ttl': 500,  # Keep results for 500 seconds
+    },
+    # Sessionize loose movement measurements into tracks (closes quiet sessions).
+    'group_movement_measurements': {
+        'func': 'measures.tasks.group_movement_measurements',
+        'kwargs': {
+            'gap_seconds': 900,  # 15 min gap splits sessions / quiet window to close
+            'min_points': 2,
+        },
+        'interval': 300,  # Every 5 minutes
+        'repeat': None,
+        'timeout': 600,
+        'result_ttl': 500,
+    },
+    # Station watchdog: flag base stations online/offline by reporting cadence.
+    # Periodic emails: monthly report (day 2, previous month) and personal digest (day 16).
+    # Hourly and cheap; the windows, hours and the on/off switches live in measures.email_runs
+    # and MONTHLY_REPORT_ENABLED / ACTIVITY_DIGEST_ENABLED below.
+    'check_scheduled_emails': {
+        'func': 'measures.tasks.check_scheduled_emails',
+        'kwargs': {},
+        'interval': 3600,
+        'repeat': None,
+        'timeout': 120,
+        'result_ttl': 500,
+    },
+    'check_station_health': {
+        'func': 'measures.tasks.check_station_health',
+        'kwargs': {
+            'grace_factor': 2,  # offline when overdue > expected_interval * 2
+        },
+        'interval': 120,  # Every 2 minutes
+        'repeat': None,
+        'timeout': 120,
+        'result_ttl': 500,
+    },
+}
+
+# Hitos de contribuciones (300.000, 400.000, 500.000...). Ya NO se envía un correo por hito:
+# el informe global mensual (measures.monthly_report) muestra la barra hacia el próximo hito y
+# anuncia el que se haya superado durante el mes. Solo cuentan las medidas del proyecto
+# CONTRIBUTION_MILESTONE_PROJECT.
+CONTRIBUTION_MILESTONE_PROJECT = config('CONTRIBUTION_MILESTONE_PROJECT', default='Openred')
+CONTRIBUTION_MILESTONE_START = config('CONTRIBUTION_MILESTONE_START', default=300000, cast=int)
+CONTRIBUTION_MILESTONE_STEP = config('CONTRIBUTION_MILESTONE_STEP', default=100000, cast=int)
+
+# Resumen mensual de actividad (activity_digest): usernames que nunca reciben el correo
+# (cuentas de revisión de tienda, pruebas...).
+ACTIVITY_DIGEST_EXCLUDE_USERNAMES = ['appleuser', 'googleplay-review']
+# Interruptores de los correos periódicos (desactivados por defecto; activar en .env tras aprobar).
+MONTHLY_REPORT_ENABLED = config('MONTHLY_REPORT_ENABLED', default=False, cast=bool)
+ACTIVITY_DIGEST_ENABLED = config('ACTIVITY_DIGEST_ENABLED', default=False, cast=bool)
+
+# ====================
+# Default Settings
+# ====================
+
+# ====================
+# Upload Limits
+# ====================
+
+_DEFAULT_TRACK_UPLOAD_MAX_POINTS = 20000
+_DEFAULT_TRACK_UPLOAD_MAX_BYTES = 10 * 1024 * 1024  # 10 MiB
+
+# Max number of points accepted per track upload (JSON and RCTRK)
+TRACK_UPLOAD_MAX_POINTS = config(
+    'TRACK_UPLOAD_MAX_POINTS',
+    default=_DEFAULT_TRACK_UPLOAD_MAX_POINTS,
+    cast=int,
+)
+
+# Max request/file size accepted for track uploads
+TRACK_UPLOAD_MAX_BYTES = config(
+    'TRACK_UPLOAD_MAX_BYTES',
+    default=_DEFAULT_TRACK_UPLOAD_MAX_BYTES,
+    cast=int,
+)
+
+# Django global request upload limits (applies to all endpoints)
+DATA_UPLOAD_MAX_MEMORY_SIZE = config(
+    'DATA_UPLOAD_MAX_MEMORY_SIZE',
+    default=TRACK_UPLOAD_MAX_BYTES,
+    cast=int,
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE = config(
+    'FILE_UPLOAD_MAX_MEMORY_SIZE',
+    default=TRACK_UPLOAD_MAX_BYTES,
+    cast=int,
+)
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# ====================
+# Logging Configuration (for performance testing)
+# ====================
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'loggers': {
+        'measures.views': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+        'django.db.backends': {  # Log ALL SQL queries
+            'handlers': ['console'],
+            'level': 'DEBUG',  # Cambia a INFO para desactivar queries SQL
+            'propagate': False,
+        },
+    },
+}

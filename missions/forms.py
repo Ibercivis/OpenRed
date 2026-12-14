@@ -35,7 +35,7 @@ class CampaignForm(forms.ModelForm):
 
     class Meta:
         model = Campaign
-        fields = ['name', 'description', 'mission', 'participants', 'user_groups', 'devices', 'start_date', 'end_date']
+        fields = ['name', 'description', 'mission', 'participants', 'user_groups', 'start_date', 'end_date']
         widgets = {
             'start_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
             'end_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),

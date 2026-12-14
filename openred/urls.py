@@ -15,31 +15,43 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
-from rest_framework import permissions
-from drf_yasg.views import get_schema_view
-from drf_yasg import openapi
-
-schema_view = get_schema_view(
-   openapi.Info(
-      title="OpenRed API",
-      default_version='v1',
-      description="API documentation for managing devices and measurements",
-      terms_of_service="https://www.example.com/terms/",
-      contact=openapi.Contact(email="frasanz@ibercivis.es"),
-      license=openapi.License(name="EUPL 1.2"),
-   ),
-   public=True,
-   permission_classes=(permissions.AllowAny,),
-)
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib.auth import views as auth_views
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
+from users.views_social import GoogleLogin
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('accounts/', include('allauth.urls')),
+    
+    # URL mínima necesaria para que dj-rest-auth no falle (no se usa directamente)
+    path('password-reset-confirm/<uidb64>/<token>/', 
+         auth_views.PasswordResetConfirmView.as_view(), 
+         name='password_reset_confirm'),
+    
+    # Solo APIs - no vistas HTML de allauth
+    path('accounts/', include('allauth.urls')),  # Necesario para social auth
+    
     path('api/', include('devices.urls')),
     path('api/', include('measures.urls')),
     path('api/', include('missions.urls')),
     path('api/', include('users.urls')),  # Include user URLs
-    path('swagger/', schema_view.with_ui('swagger', cache_timeout=0), name='schema-swagger-ui'),
-    path('redoc/', schema_view.with_ui('redoc', cache_timeout=0), name='schema-redoc'),
-    path('', include('frontend.urls')),
+    
+    # API Documentation (drf-spectacular)
+    path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
+    path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
+    
+    path('dj-rest-auth/', include('dj_rest_auth.urls')),
+    path('dj-rest-auth/registration/', include('dj_rest_auth.registration.urls')),
+    path('dj-rest-auth/google/', GoogleLogin.as_view(), name='google_login'),
+    path('django-rq/', include('django_rq.urls')),  # RQ dashboard
 ]
+
+# Custom error handlers
+handler404 = 'openred.views.custom_404'
+handler500 = 'openred.views.custom_500'
+
+# Serve media files in development
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

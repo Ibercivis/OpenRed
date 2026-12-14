@@ -1,0 +1,9 @@
+Hola,
+
+Gracias por registrarte en OpenRed. Para activar tu cuenta, haz clic en el siguiente enlace:
+
+{{ activate_url }}
+
+Si no te registraste en OpenRed, puedes ignorar este email.
+
+El equipo de OpenRed
