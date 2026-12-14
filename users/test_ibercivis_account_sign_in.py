@@ -11,6 +11,7 @@ asserts `userinfo` is never asked for.
 import base64
 import json
 import time
+from unittest import mock
 from urllib.parse import parse_qsl
 
 import jwt
@@ -22,6 +23,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
+
+from users.models import IbercivisAccountSignOut
 
 ISSUER = 'http://ibercivis.test/realms/citsci'
 CLIENT_ID = 'openred'
@@ -357,8 +360,10 @@ class TheAccountItCreates(SignInCase):
         self.assertEqual(User.objects.count(), 1)
 
 
+@override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
 class AnAddressAlreadyInUse(SignInCase):
-    """Somebody who already signs in here with a password, arriving with the same address.
+    """Somebody who already signs in here with a password, arriving with the same address,
+    while linking is off.
 
     They get no second account, and nothing connects the two. The Google sign-in
     this project has always had does connect them, and keeps doing it:
@@ -400,6 +405,214 @@ class AnAddressAlreadyInUse(SignInCase):
         )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
+
+
+LINK = '/dj-rest-auth/ibercivis/link/'
+
+# Stands in for `IBERCIVIS_ACCOUNT_LINK_WORDING`, which these tests set.
+WORDING = '2026-12-placeholder'
+
+
+@override_settings(IBERCIVIS_ACCOUNT_LINKING=True, IBERCIVIS_ACCOUNT_LINK_WORDING=WORDING)
+class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
+    """Somebody who already has an account here, arriving with its confirmed address.
+
+    They are asked first. Only an answer links the two, and the account keeps
+    everything it had.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.veteran = User.objects.create_user('veteran', SAYS['email'], 'the-password-they-had')
+        EmailAddress.objects.create(user=self.veteran, email=SAYS['email'], verified=True, primary=True)
+
+    def offer(self, **posted):
+        response = self.sign_in(**posted)
+        self.assertEqual(response.status_code, 202, response.content)
+        return response.json()
+
+    def test_the_arrival_is_offered_the_link_and_nothing_is_written(self):
+        offer = self.offer()
+
+        self.assertEqual(offer['email'], SAYS['email'])
+        self.assertTrue(offer['link_ticket'])
+        self.assertNotIn('key', offer)
+        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SocialAccount.objects.exists())
+        self.assertEqual(list(User.objects.values_list('username', flat=True)), ['veteran'])
+
+    def accept(self, offer, wording=WORDING):
+        return APIClient().post(
+            LINK, {'link_ticket': offer['link_ticket'], 'wording': wording}, format='json',
+        )
+
+    def test_accepting_signs_in_to_the_account_that_already_existed(self):
+        response = self.accept(self.offer())
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
+        me = self.me(response.json()['key'])
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(me['ibercivis_account_id'], IBERCIVIS_ACCOUNT_ID)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_accepting_is_recorded_with_the_wording_shown(self):
+        self.accept(self.offer())
+
+        [account] = SocialAccount.objects.filter(user=self.veteran)
+        self.assertEqual((account.provider, account.uid), ('ibercivis', IBERCIVIS_ACCOUNT_ID))
+        self.assertEqual(account.link_acceptance.wording, WORDING)
+        self.assertIsNotNone(account.link_acceptance.accepted_at)
+
+    def test_the_next_sign_in_lands_on_the_account_without_asking_again(self):
+        self.accept(self.offer())
+
+        response = self.sign_in()
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
+
+    def test_the_account_still_signs_in_with_its_password(self):
+        # Until the day this application's own sign-in closes, which is a
+        # separate change.
+        self.accept(self.offer())
+
+        response = APIClient().post(
+            PASSWORD_SIGN_IN,
+            {'email': SAYS['email'], 'password': 'the-password-they-had'}, format='json',
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def assert_refused(self, response):
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertNotIn('key', response.json())
+        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SocialAccount.objects.exists())
+
+    def test_an_address_two_accounts_hold_in_different_letter_case_is_refused(self):
+        User.objects.create_user('twin', SAYS['email'].upper(), 'another-password')
+
+        response = self.sign_in()
+
+        self.assert_refused(response)
+        # Under `email`, as when linking is off: the clients already explain it.
+        self.assertEqual(list(response.json()), ['email'])
+
+    def test_an_address_another_account_holds_only_in_allauths_table_is_refused(self):
+        twin = User.objects.create_user('twin', 'twin@openred.invalid', 'another-password')
+        EmailAddress.objects.create(user=twin, email=SAYS['email'].upper(), verified=False)
+
+        self.assert_refused(self.sign_in())
+
+    def test_an_address_the_service_did_not_confirm_is_refused(self):
+        self.assert_refused(self.sign_in(an_id_token(email_verified=False)))
+
+    def test_an_address_the_service_said_nothing_about_is_refused(self):
+        self.assert_refused(self.sign_in(an_id_token(email_verified=None)))
+
+    def test_an_address_never_confirmed_here_is_refused(self):
+        EmailAddress.objects.filter(user=self.veteran).update(verified=False)
+
+        self.assert_refused(self.sign_in())
+
+    def test_an_address_confirmed_only_on_another_row_is_refused(self):
+        # `auth_user.email` says the address; allauth's table confirms a different one.
+        EmailAddress.objects.filter(user=self.veteran).update(email='elsewhere@openred.invalid')
+
+        self.assert_refused(self.sign_in())
+
+    def test_an_inactive_account_is_refused(self):
+        User.objects.filter(pk=self.veteran.pk).update(is_active=False)
+
+        self.assert_refused(self.sign_in())
+
+    def test_an_account_already_linked_to_another_ibercivis_account_is_refused(self):
+        self.accept(self.offer())
+
+        response = self.sign_in(an_id_token(sub='another-person@ibercivis.es'))
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertEqual(SocialAccount.objects.get().uid, IBERCIVIS_ACCOUNT_ID)
+
+    @override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
+    def test_with_linking_off_the_arrival_is_refused_as_before(self):
+        response = self.sign_in()
+
+        self.assert_refused(response)
+        self.assertEqual(list(response.json()), ['email'])
+
+    def test_a_case_variant_of_the_address_is_offered_the_same_account(self):
+        response = self.sign_in(an_id_token(email=SAYS['email'].upper()))
+
+        self.assertEqual(response.status_code, 202, response.content)
+        self.assertEqual(self.accept(response.json()).status_code, 200)
+        self.assertEqual(SocialAccount.objects.get().user, self.veteran)
+
+
+    def test_an_acceptance_of_other_wording_is_refused(self):
+        response = self.accept(self.offer(), wording='an-older-wording')
+
+        self.assert_refused(response)
+        self.assertIn('wording', response.json())
+
+    def test_an_altered_offer_is_refused(self):
+        offer = self.offer()
+
+        self.assert_refused(self.accept({'link_ticket': offer['link_ticket'][:-4] + 'AAAA'}))
+
+    def test_an_offer_answered_too_late_is_refused(self):
+        offer = self.offer()
+
+        with mock.patch('time.time', return_value=time.time() + 301):
+            response = self.accept(offer)
+
+        self.assert_refused(response)
+
+    def test_an_address_unconfirmed_while_the_step_was_open_is_refused(self):
+        offer = self.offer()
+        EmailAddress.objects.filter(user=self.veteran).update(verified=False)
+
+        self.assert_refused(self.accept(offer))
+
+    @override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
+    def test_an_offer_answered_after_linking_was_switched_off_is_refused(self):
+        with override_settings(IBERCIVIS_ACCOUNT_LINKING=True):
+            offer = self.offer()
+
+        self.assert_refused(self.accept(offer))
+
+    def test_an_offer_links_once(self):
+        offer = self.offer()
+
+        self.assertEqual(self.accept(offer).status_code, 200)
+        self.assertEqual(self.accept(offer).status_code, 400)
+        self.assertEqual(SocialAccount.objects.count(), 1)
+        self.assertEqual(Token.objects.count(), 1)
+
+    def test_an_ibercivis_account_links_one_account_only(self):
+        other = User.objects.create_user('other', 'other@openred.invalid', 'another-password')
+        EmailAddress.objects.create(user=other, email='other@openred.invalid', verified=True, primary=True)
+        first = self.offer()
+        second = self.offer(id_token=an_id_token(email='other@openred.invalid'))
+
+        self.assertEqual(self.accept(first).status_code, 200)
+        response = self.accept(second)
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn('non_field_errors', response.json())
+        self.assertEqual(SocialAccount.objects.get().user, self.veteran)
+
+    def test_on_the_web_the_sign_out_is_kept_as_after_any_sign_in(self):
+        key = self.accept(self.offer()).json()['key']
+
+        sign_out = IbercivisAccountSignOut.objects.get(token_id=key)
+        self.assertTrue(sign_out.url.startswith(END_SESSION_ENDPOINT))
+
+    def test_from_the_mobile_app_no_sign_out_is_kept(self):
+        response = self.accept(self.offer(redirect_uri=MOBILE_REDIRECT_URI))
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(IbercivisAccountSignOut.objects.exists())
 
 
 class WhoAmI(SignInCase):

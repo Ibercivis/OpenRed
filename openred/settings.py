@@ -401,6 +401,16 @@ IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', defa
 # identifier for the profile screen.
 IBERCIVIS_ACCOUNT_PROVIDER = 'ibercivis'
 
+# What it switches is described in users/account_link.py. Off, accounts already
+# linked keep signing in.
+IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', default=False, cast=bool)
+
+# The version of the wording the React app and the Flutter client show when they
+# offer the link. Each client sends the version it showed, an acceptance of any
+# other is refused, and the one accepted is recorded. Change it here and in both
+# clients together.
+IBERCIVIS_ACCOUNT_LINK_WORDING = '2026-12-placeholder'
+
 # What these four declare, and what is refused, is in
 # openred/ibercivis_account_settings.py, which the tests call directly.
 _ibercivis_account = ibercivis_account_provider(

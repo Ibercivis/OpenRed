@@ -140,8 +140,8 @@ class EmailUsernameAdapter(DefaultAccountAdapter):
 #
 # The Ibercivis account is not in it: what says two sign-ins are the same person
 # is the identifier that service keeps, never the address. Somebody who already
-# has an account here and arrives with the same address is refused, and linking
-# the two is an act for whoever owns both (users/ibercivis_account.py).
+# has an account here and arrives with the same address is asked first, and the
+# two are linked only on that answer (users/account_link.py).
 AUTO_CONNECT_BY_EMAIL_PROVIDERS = {'google'}
 
 

@@ -20,7 +20,9 @@ from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 from users.views_social import GoogleLogin
-from users.ibercivis_account import IbercivisAccountLoginView, IbercivisAccountLogoutView
+from users.ibercivis_account import (
+    AcceptIbercivisAccountLinkView, IbercivisAccountLoginView, IbercivisAccountLogoutView,
+)
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -51,6 +53,9 @@ urlpatterns = [
     # Signing in with an Ibercivis account: the web app posts the code its
     # callback page received, and this API redeems it. See users/ibercivis_account.py.
     path('dj-rest-auth/ibercivis/', IbercivisAccountLoginView.as_view(), name='ibercivis_account_login'),
+    # The answer to the offer it makes when an account here already holds the
+    # address. See users/account_link.py.
+    path('dj-rest-auth/ibercivis/link/', AcceptIbercivisAccountLinkView.as_view(), name='ibercivis_account_link'),
     path('django-rq/', include('django_rq.urls')),  # RQ dashboard
 ]
 
