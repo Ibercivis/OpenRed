@@ -1,20 +1,4 @@
-{% extends "admin/base_site.html" %}
-{% load static %}
-{# Shown in place of the admin's password form while IBERCIVIS_ACCOUNT_ONLY is on. users/admin_sign_in_link.py says why. #}
-
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="{% static "admin/css/login.css" %}">{% endblock %}
-
-{% block bodyclass %}{{ block.super }} login{% endblock %}
-
-{% block usertools %}{% endblock %}
-
-{% block nav-global %}{% endblock %}
-
-{% block nav-sidebar %}{% endblock %}
-
-{% block content_title %}{% endblock %}
-
-{% block nav-breadcrumbs %}{% endblock %}
+{% extends "admin/sign_in_base.html" %}
 
 {% block content %}
 <div id="content-main">

@@ -99,7 +99,7 @@ def admin_sign_in(request, uidb64, token):
         return render(request, 'admin/admin_sign_in_link.html', {
             **admin.site.each_context(request),
             'title': 'Entrar en la administración',
-            'person': user,
+            'staff_member': user,
         })
     login(request, user, backend='django.contrib.auth.backends.ModelBackend')
     return redirect('admin:index')

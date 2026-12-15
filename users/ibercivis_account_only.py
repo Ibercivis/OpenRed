@@ -2,9 +2,8 @@
 
 With the setting on, every route in `CLOSED`, and every route under
 `CLOSED_UNDER`, answers 403 with the code `ibercivis_account_only`. With it off,
-each one works as it did. Nothing is deleted or changed by turning it on -- no
-password, no Google connection, no account -- so turning it off again is the
-whole of reopening.
+each one works as it did. LOCAL-DEV.md, "Closing every other way in", says what
+the setting means for the people using OpenRed.
 
 `CLOSED` names them by the URL names the libraries give them. The inventory in
 `test_ibercivis_account_only.py` fails when a new route reachable without an
@@ -16,9 +15,7 @@ What stays open:
   Linking is on whenever the setting is (`account_link.linking_is_on`).
 - Everything that needs a signed-in account already.
 - The admin's single-use links, in `admin_sign_in_link.py`, which is how staff
-  reach the admin: it asks for a username, and an Ibercivis account sends none.
-  The web app's sign-in cannot open the admin either. It runs on another
-  address and sends the API no cookie, so the admin never sees it.
+  reach the admin.
 - A device's ingest token, which is a machine's and not a person's.
 
 The React app asks `GET /dj-rest-auth/sign-in-options/` which of its forms to show.
@@ -50,6 +47,10 @@ CLOSED = frozenset({
     'rest_password_reset',
     'rest_password_reset_confirm',
     'password_reset_confirm',
+    # Changing a password needs a token and no old password, so an account with
+    # none, such as one an Ibercivis account created, could set one that works
+    # the moment the setting is turned off. No client calls it.
+    'rest_password_change',
     # OpenRed's own Google sign-in, and allauth's page for the same.
     'google_login',
     # The admin's password form.

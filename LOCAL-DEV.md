@@ -396,19 +396,10 @@ accounts have confirmed addresses.
 
 ### Closing every other way in
 
-`IBERCIVIS_ACCOUNT_ONLY=True` leaves an Ibercivis account as the only way in. Each of these answers
-403 with `{"detail": ..., "code": "ibercivis_account_only"}`:
-
-- signing in with a password, `POST /dj-rest-auth/login/`;
-- registering, confirming an address and asking for the confirmation mail again;
-- asking for a password reset, and following a reset link: the React app's page, and this API's own
-  form at `/password-reset-confirm/`;
-- the Google sign-in, `POST /dj-rest-auth/google/`;
-- every allauth page under `/accounts/`, which no client uses;
-- the admin's password form, which shows a page saying how staff get in instead.
-
-`users/ibercivis_account_only.py` holds the list. `users/test_ibercivis_account_only.py` fails when
-a route reachable without an account is neither on it nor named as harmless.
+`IBERCIVIS_ACCOUNT_ONLY=True` leaves an Ibercivis account as the only way in: password sign-in,
+registration and address confirmation, password reset and change, the Google sign-in, allauth's pages and the
+admin's password form answer 403 with `{"detail": ..., "code": "ibercivis_account_only"}`.
+`users/ibercivis_account_only.py` holds the list, and names the test that keeps it complete.
 
 Nothing is deleted or changed by turning it on: no password, no Google connection, no account.
 Turning it off reopens each one as it was. With it on, **an arrival at an address an account here
@@ -432,20 +423,16 @@ signed out of the admin. Password reset links are not stored, and the setting re
 that takes one. A device's ingest token is a machine's and is left as it is. The command refuses to
 run while the setting is off, since everyone it signed out could sign back in with a password.
 
-**Staff reach the admin through a link made on the server.** The admin asks for a username, which
-the Ibercivis service does not send. Signing in on the web app opens no admin session either: in
-production the React app is on another address and sends this API no cookie. Locally its dev
-server's proxy hides that, so `/admin/` after a web sign-in proves nothing. So:
+**Staff reach the admin through a link made on the server**, for the reasons
+`users/admin_sign_in_link.py` gives:
 
 ```sh
 docker compose exec api python manage.py admin_sign_in_link rosa@openred.invalid
 ```
 
-prints a link that opens the admin once, within ten minutes, for an active staff account named by
-its address or its username. Opening it shows a button. Pressing the button signs in, so a mail
-client or a chat that fetches the link to preview it uses nothing up. The link is
-`https://<Site domain>/admin/sign-in/...`, or `http://` for `localhost`; the Site's domain is this
-API's address (`manage.py update_site`). It answers 404 while the setting is off.
+The link is `https://<Site domain>/admin/sign-in/...`, or `http://` for `localhost`, so the Site's
+domain has to be this API's address (`manage.py update_site`). Locally the React app's dev server
+proxies the API, so `/admin/` after a web sign-in proves nothing about production.
 
 ### What this verifies
 

@@ -218,6 +218,33 @@ class FollowingAPasswordResetLink(AWayIn, TestCase):
         self.assertTrue(self.person.check_password(PASSWORD))
 
 
+class ChangingAPassword(AWayIn, TestCase):
+    """Signed in, an account with no password could give itself one, which
+    would sign it in once the setting is off."""
+
+    def setUp(self):
+        self.person = a_person()
+        self.person.set_unusable_password()
+        self.person.save()
+        self.client = APIClient()
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.person).key}')
+
+    def attempt(self):
+        return self.client.post(
+            '/dj-rest-auth/password/change/',
+            {'new_password1': NEW_PASSWORD, 'new_password2': NEW_PASSWORD}, format='json',
+        )
+
+    def assert_it_worked(self, response):
+        self.assertEqual(response.status_code, 200, response.content)
+        self.person.refresh_from_db()
+        self.assertTrue(self.person.check_password(NEW_PASSWORD))
+
+    def assert_nothing_happened(self):
+        self.person.refresh_from_db()
+        self.assertFalse(self.person.has_usable_password())
+
+
 class TheAPIsOwnPasswordResetPage(TestCase):
     """`/password-reset-confirm/<uidb64>/<token>/`, Django's own form, which
     sets a password from a Django reset token without any client."""
