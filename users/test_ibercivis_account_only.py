@@ -377,9 +377,9 @@ class StaffAtTheAdmin(TestCase):
         self.assertEqual(self.client.get('/admin/').status_code, 200)
 
 
-#: Routes a person can reach without an account that stay open with the
-#: setting on, each with the reason it is not a way in.
-OPEN_WITHOUT_AN_ACCOUNT = {
+#: Routes that stay open with the setting on, each with the reason it is not
+#: a way in.
+OPEN_WITH_THE_SETTING_ON = {
     'ibercivis_account_login': 'the way in that remains',
     'ibercivis_account_link': 'the step that links an existing account to it',
     'admin-sign-in-link': 'takes only a link printed by a shell on the server',
@@ -388,6 +388,7 @@ OPEN_WITHOUT_AN_ACCOUNT = {
     'schema': 'the API description',
     'swagger-ui': 'the API description',
     'redoc': 'the API description',
+    'rest_user_details': "the signed-in account's own profile, which sets no password",
 }
 
 #: OpenRed's own data. Read by anybody; writing needs an account, a device's
@@ -396,6 +397,11 @@ ANONYMOUS_READING = ('devices.', 'measures.', 'missions.', 'rest_framework.route
 
 #: Views that need an account without saying so in DRF's terms.
 NEEDS_STAFF = ('admin:', 'rq_')
+
+#: The sign-in libraries. A route of theirs can set a credential for an account
+#: already signed in, as `rest_password_change` does, so each one is decided
+#: even when it needs an account.
+SIGN_IN_LIBRARIES = ('dj_rest_auth.', 'allauth.')
 
 
 def every_route(resolver=None, prefix='', namespace=''):
@@ -412,6 +418,8 @@ def every_route(resolver=None, prefix='', namespace=''):
 def needs_an_account(name, callback):
     if name.startswith(NEEDS_STAFF):
         return name != 'admin:login'
+    if callback.__module__.startswith(SIGN_IN_LIBRARIES):
+        return False
     view = getattr(callback, 'cls', None)
     return view is not None and any(
         issubclass(permission, (IsAuthenticated, IsAdminUser))
@@ -424,8 +432,9 @@ def is_closed(name, route):
 
 
 class TheInventory(TestCase):
-    """Every route reachable without an account is either closed by the
-    setting or listed above as no way in. A route added later that is neither
+    """Every route reachable without an account, and every route of the
+    sign-in libraries, is either closed by the setting or listed above as no
+    way in. A route added later that is neither
     fails here until somebody decides which it is."""
 
     def test_every_route_without_an_account_is_closed_or_named(self):
@@ -434,7 +443,7 @@ class TheInventory(TestCase):
             if not needs_an_account(name, callback)
             and not callback.__module__.startswith(ANONYMOUS_READING)
             and not is_closed(name, route)
-            and name not in OPEN_WITHOUT_AN_ACCOUNT
+            and name not in OPEN_WITH_THE_SETTING_ON
         })
 
         self.assertEqual(undecided, [])
@@ -445,7 +454,7 @@ class TheInventory(TestCase):
         names = {name for name, _route, _callback in every_route()}
 
         self.assertEqual(sorted(CLOSED - names), [])
-        self.assertEqual(sorted(set(OPEN_WITHOUT_AN_ACCOUNT) - names), [])
+        self.assertEqual(sorted(set(OPEN_WITH_THE_SETTING_ON) - names), [])
 
 
 class EndingEverySignIn(SignInCase):
