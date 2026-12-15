@@ -15,8 +15,8 @@ preview it -- a mail client, a chat -- uses nothing up.
 
 The token is Django's password reset token under another salt, so neither can be
 used as the other. It carries the time the account last signed in, which signing
-in changes: that is what makes it single use. It carries `is_staff` too, so a
-link stops working when its holder stops being staff.
+in changes: that is what makes it single use. A link for an account that is no
+longer active staff is refused before its token is read.
 
 While the setting is off, the admin takes a password, and every link answers 404.
 """
@@ -40,9 +40,6 @@ LIFETIME = 600
 
 class AdminSignInLinkGenerator(PasswordResetTokenGenerator):
     key_salt = 'users.admin_sign_in_link.AdminSignInLinkGenerator'
-
-    def _make_hash_value(self, user, timestamp):
-        return f'{super()._make_hash_value(user, timestamp)}{user.is_staff}{user.is_active}'
 
     def check_token(self, user, token):
         if not super().check_token(user, token):
