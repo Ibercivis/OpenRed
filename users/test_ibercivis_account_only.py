@@ -124,8 +124,8 @@ class Registering(AWayIn, TestCase):
 
 
 class ConfirmingAnAddress(AWayIn, TestCase):
-    """Not a sign-in, but it is the last step of registering, and it decides
-    whether an account can be linked."""
+    """Not a sign-in, but it is the last step of registering, and a confirmed
+    address is what linking asks for."""
 
     def setUp(self):
         self.person = a_person(verified=False)
@@ -304,8 +304,7 @@ class SigningInWithGoogle(AWayIn, TestCase):
 
 class AllauthsOwnPages(TestCase):
     """Everything under `/accounts/`: allauth's own sign-in, sign-up, password
-    reset and Google pages. No client of OpenRed uses them, and each is a way
-    in all the same."""
+    reset and Google pages, which no client links to."""
 
     PAGES = [
         '/accounts/login/',
@@ -586,8 +585,8 @@ class AnAdminSignInLinkFromTheServer(TestCase):
         self.assertIn('https://example.com/admin/sign-in/', out.getvalue())
 
     def test_opening_the_link_only_asks(self):
-        """Whatever fetches a link to preview it signs nobody in, and does not
-        use it up."""
+        """A mail client's or a chat's preview signs nobody in, and does not
+        use the link up."""
         link = self.link()
 
         page = self.client.get(link)

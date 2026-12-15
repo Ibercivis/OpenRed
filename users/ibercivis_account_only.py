@@ -2,8 +2,8 @@
 
 With the setting on, every route in `CLOSED`, and every route under
 `CLOSED_UNDER`, answers 403 with the code `ibercivis_account_only`. With it off,
-each one works as it did. LOCAL-DEV.md, "Closing every other way in", says what
-the setting means for the people using OpenRed.
+each one works as it did. What that means for the people using OpenRed is in
+LOCAL-DEV.md.
 
 `CLOSED` names them by the URL names the libraries give them. The inventory in
 `test_ibercivis_account_only.py` fails when a new route reachable without an
@@ -30,7 +30,7 @@ from rest_framework.views import APIView
 
 #: Every way in that the setting closes, by URL name.
 CLOSED = frozenset({
-    # Signing in with a password: the React app's form and the Flutter client's.
+    # Signing in with a password, on the web and in the Flutter client.
     'rest_login',
     # Registering, and the confirmation mail that completes it. Confirming an
     # address is closed too: it is what decides whether an existing account
@@ -58,7 +58,7 @@ CLOSED = frozenset({
 })
 
 #: allauth's own pages: its sign-in, sign-up, password reset and provider
-#: buttons. No client of OpenRed uses them, and each is a way in all the same.
+#: buttons. Unused by every client, yet each one signs somebody in.
 CLOSED_UNDER = 'accounts/'
 
 MESSAGE = (

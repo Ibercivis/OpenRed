@@ -412,16 +412,7 @@ button. The Flutter client shows the `detail` the API refuses its password and G
 and "Registration failed" on its sign-up screen.
 
 **Ending every sign-in already issued** is a separate step, run once the setting is on:
-
-```sh
-docker compose exec api python manage.py end_every_sign_in
-```
-
-It deletes every API token, every session and every stored address confirmation link, in one
-transaction, and says how many of each. Every web and Flutter client is signed out, and staff are
-signed out of the admin. Password reset links are not stored, and the setting refuses every route
-that takes one. A device's ingest token is a machine's and is left as it is. The command refuses to
-run while the setting is off, since everyone it signed out could sign back in with a password.
+`manage.py end_every_sign_in`. Its docstring says what it deletes and what it leaves.
 
 **Staff reach the admin through a link made on the server**, for the reasons
 `users/admin_sign_in_link.py` gives:

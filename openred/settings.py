@@ -407,7 +407,7 @@ IBERCIVIS_ACCOUNT_PROVIDER = 'ibercivis'
 # linked keep signing in.
 IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', default=False, cast=bool)
 
-# Closes every way in but an Ibercivis account, and turns linking on with it.
+# Leaves only the Ibercivis account to sign in with, and turns linking on with it.
 # users/ibercivis_account_only.py says what closes and what stays open. Refused
 # without an issuer, which would leave nobody able to sign in.
 IBERCIVIS_ACCOUNT_ONLY = ibercivis_account_only(

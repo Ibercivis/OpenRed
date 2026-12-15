@@ -94,8 +94,8 @@ class TheCallbacksASignInMayHaveUsed(SimpleTestCase):
 
 
 class ClosingEveryOtherWayIn(SimpleTestCase):
-    """`IBERCIVIS_ACCOUNT_ONLY` leaves an Ibercivis account as the only way in,
-    so a deployment with no service to reach would let nobody in."""
+    """With `IBERCIVIS_ACCOUNT_ONLY` on and no service to reach, nobody could
+    sign in at all."""
 
     def test_it_is_refused_without_an_issuer(self):
         with self.assertRaises(ImproperlyConfigured) as refused:

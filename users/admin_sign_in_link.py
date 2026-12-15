@@ -7,7 +7,7 @@ since it runs on another address and sends this API no cookie.
 
 So a member of staff asks whoever runs the server:
 
-    python manage.py admin_sign_in_link <their address or username>
+    manage.py admin_sign_in_link <their address or username>
 
 and gets a link that opens the admin once, within `LIFETIME` seconds. Opening it
 only shows a button; pressing the button signs in. Whatever fetches a link to

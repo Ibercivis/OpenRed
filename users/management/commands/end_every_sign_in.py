@@ -8,8 +8,8 @@ Deletes, in one transaction:
 - every stored address confirmation link. Confirming an address decides whether an
   account can be linked, so a link mailed before must not be confirmed after.
 
-Password reset links are not stored, so there is nothing to delete; the setting
-refuses every route that takes one. Passwords, accounts and their Google
+Password reset links are not stored, so there is nothing to delete; while the
+setting is on, no route accepts one. Passwords, accounts and their Google
 connections are left as they are. So are devices' ingest tokens, which belong to
 a machine and not a person.
 
