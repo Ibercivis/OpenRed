@@ -7,8 +7,9 @@ whole decision -- which variables are needed, what is refused, and the provider
 that comes out -- is called directly.
 
 `settings.py` calls it with those four variables and puts the answer in
-SOCIALACCOUNT_PROVIDERS, and builds the list of callbacks a sign-in may name
-with the function below it. Nothing else imports either.
+SOCIALACCOUNT_PROVIDERS, builds the list of callbacks a sign-in may name with
+the function below it, and reads `IBERCIVIS_ACCOUNT_ONLY` through the last one.
+Nothing else imports them.
 """
 from django.core.exceptions import ImproperlyConfigured
 
@@ -75,3 +76,18 @@ def ibercivis_account_provider(configuration, provider_id):
             },
         ],
     }
+
+
+def ibercivis_account_only(only, issuer):
+    """`IBERCIVIS_ACCOUNT_ONLY`, refused when there is no service to sign in with.
+
+    The setting closes every way in but an Ibercivis account
+    (`users/ibercivis_account_only.py`), so on with no issuer nobody could sign
+    in at all, and nothing on the outside would say why.
+    """
+    if only and not issuer:
+        raise ImproperlyConfigured(
+            f'IBERCIVIS_ACCOUNT_ONLY closes every way in but an Ibercivis account, '
+            f'and {ISSUER} is empty, so nobody could sign in.'
+        )
+    return only

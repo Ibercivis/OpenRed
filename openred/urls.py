@@ -23,8 +23,13 @@ from users.views_social import GoogleLogin
 from users.ibercivis_account import (
     AcceptIbercivisAccountLinkView, IbercivisAccountLoginView, IbercivisAccountLogoutView,
 )
+from users.admin_sign_in_link import admin_sign_in
+from users.ibercivis_account_only import SignInOptionsView
 
 urlpatterns = [
+    # Ahead of the admin's own, which would take it for a page of its own.
+    # See users/admin_sign_in_link.py.
+    path('admin/sign-in/<str:uidb64>/<str:token>/', admin_sign_in, name='admin-sign-in-link'),
     path('admin/', admin.site.urls),
     
     # URL mínima necesaria para que dj-rest-auth no falle (no se usa directamente)
@@ -47,6 +52,8 @@ urlpatterns = [
     
     # Ahead of dj-rest-auth's own, which it extends. See users/ibercivis_account.py.
     path('dj-rest-auth/logout/', IbercivisAccountLogoutView.as_view(), name='rest_logout'),
+    # Which sign-in forms a client shows. See users/ibercivis_account_only.py.
+    path('dj-rest-auth/sign-in-options/', SignInOptionsView.as_view(), name='sign-in-options'),
     path('dj-rest-auth/', include('dj_rest_auth.urls')),
     path('dj-rest-auth/registration/', include('dj_rest_auth.registration.urls')),
     path('dj-rest-auth/google/', GoogleLogin.as_view(), name='google_login'),

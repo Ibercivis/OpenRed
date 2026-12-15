@@ -1,0 +1,12 @@
+{% extends "admin/sign_in_base.html" %}
+
+{% block content %}
+<div id="content-main">
+  <p>Entrarás en la administración como <strong>{{ staff_member.get_username }}</strong>. El enlace deja de funcionar al usarlo.</p>
+  <form method="post">
+    <div class="submit-row">
+      <input type="submit" value="Entrar">
+    </div>
+  </form>
+</div>
+{% endblock %}

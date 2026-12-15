@@ -15,6 +15,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
 from openred.ibercivis_account_settings import (
+    ibercivis_account_only,
     ibercivis_account_provider,
     ibercivis_account_redirect_uris,
 )
@@ -92,6 +93,23 @@ class TheCallbacksASignInMayHaveUsed(SimpleTestCase):
         )
 
 
+class ClosingEveryOtherWayIn(SimpleTestCase):
+    """With `IBERCIVIS_ACCOUNT_ONLY` on and no service to reach, nobody could
+    sign in at all."""
+
+    def test_it_is_refused_without_an_issuer(self):
+        with self.assertRaises(ImproperlyConfigured) as refused:
+            ibercivis_account_only(True, issuer='')
+
+        self.assertIn('IBERCIVIS_ACCOUNT_ISSUER', str(refused.exception))
+
+    def test_with_an_issuer_it_is_taken(self):
+        self.assertIs(ibercivis_account_only(True, issuer=ISSUER), True)
+
+    def test_off_it_needs_nothing(self):
+        self.assertIs(ibercivis_account_only(False, issuer=''), False)
+
+
 class WhatSettingsReads(SimpleTestCase):
     def test_the_list_of_callbacks_is_built_from_the_two_settings(self):
         self.assertEqual(
@@ -135,3 +153,19 @@ class WhatSettingsReads(SimpleTestCase):
         self.assertNotEqual(checked.returncode, 0, checked.stdout)
         self.assertIn('ImproperlyConfigured', checked.stderr)
         self.assertIn('IBERCIVIS_ACCOUNT_CLIENT_ID', checked.stderr)
+
+    def test_closing_every_other_way_in_without_an_issuer_does_not_start(self):
+        environment = {
+            name: value for name, value in os.environ.items()
+            if not name.startswith('IBERCIVIS_ACCOUNT_')
+        }
+        environment['IBERCIVIS_ACCOUNT_ONLY'] = 'True'
+
+        checked = subprocess.run(
+            [sys.executable, 'manage.py', 'check'],
+            cwd=settings.BASE_DIR, env=environment,
+            capture_output=True, text=True, check=False,
+        )
+
+        self.assertNotEqual(checked.returncode, 0, checked.stdout)
+        self.assertIn('IBERCIVIS_ACCOUNT_ONLY', checked.stderr)

@@ -6,8 +6,10 @@ answers 202 with an offer instead of a token, and only
 Ibercivis account to the existing one and signs in. The account is not re-keyed:
 its devices, tracks and measurements stay where they are.
 
-Off unless `IBERCIVIS_ACCOUNT_LINKING` is set. Off, such an arrival is refused as
-it always was. LOCAL-DEV.md says when it is meant to be switched on.
+Off unless `IBERCIVIS_ACCOUNT_LINKING` or `IBERCIVIS_ACCOUNT_ONLY` is set: once
+an Ibercivis account is the only way in, linking is the only way back to an
+account. Off, such an arrival is refused as it always was. LOCAL-DEV.md says when
+each is meant to be switched on.
 
 What the offer carries between the two requests -- which account, the claims the
 service vouched for, where to sign out -- travels inside it, encrypted, rather
@@ -35,6 +37,10 @@ ADDRESS_IN_USE = _('User is already registered with this e-mail address.')
 OFFER_LIFETIME = 300
 
 
+def linking_is_on():
+    return settings.IBERCIVIS_ACCOUNT_LINKING or settings.IBERCIVIS_ACCOUNT_ONLY
+
+
 def account_to_link(claims):
     """The one account that may be linked at the address in `claims`, None if no
     account holds it.
@@ -51,7 +57,7 @@ def account_to_link(claims):
     addresses = EmailAddress.objects.filter(email__iexact=email)
     if not users and not addresses.exists():
         return None
-    if (not settings.IBERCIVIS_ACCOUNT_LINKING
+    if (not linking_is_on()
             or claims.get('email_verified') is not True
             or len(users) != 1):
         raise serializers.ValidationError(ADDRESS_IN_USE)
@@ -96,7 +102,7 @@ class AcceptLinkSerializer(serializers.Serializer):
     sign_out_url = None
 
     def validate(self, attrs):
-        if not settings.IBERCIVIS_ACCOUNT_LINKING:
+        if not linking_is_on():
             raise serializers.ValidationError(ADDRESS_IN_USE)
         if attrs['wording'] != settings.IBERCIVIS_ACCOUNT_LINK_WORDING:
             # The client showed wording this API no longer offers.

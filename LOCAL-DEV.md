@@ -303,6 +303,7 @@ second way in, next to the email and password, and it is off unless these are se
 | `IBERCIVIS_ACCOUNT_REDIRECT_URI` | The React app's callback page, `<app>/auth/ibercivis/callback`. |
 | `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` | The Flutter client's callback, a scheme of its own: `es.ibercivis.openred:/oauth2redirect`. Unset where there is no mobile app to serve. |
 | `IBERCIVIS_ACCOUNT_LINKING` | Off by default. "An account that already exists" below says what `True` does. |
+| `IBERCIVIS_ACCOUNT_ONLY` | Off by default. "Closing every other way in" below says what `True` does. Refused without an issuer. |
 
 Set the issuer and leave `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET`, or
 `IBERCIVIS_ACCOUNT_REDIRECT_URI` empty and the API refuses to start, naming them
@@ -386,11 +387,43 @@ accepted and when. **The text is a placeholder** until the wording shared by the
 agreed.
 
 **Leave the switch off outside local testing** until the Ibercivis sites close their own sign-ins
-together and leave only this one. Turning it off again stops new links. An account already linked
+together and leave only this one. `IBERCIVIS_ACCOUNT_ONLY`, which does that, turns linking on with
+it. Turning it off again stops new links. An account already linked
 keeps signing in through Ibercivis.
 
 To try it locally, sign in with an Ibercivis account at the address of a seeded account. The seeded
 accounts have confirmed addresses.
+
+### Closing every other way in
+
+`IBERCIVIS_ACCOUNT_ONLY=True` leaves an Ibercivis account as the only way in: password sign-in,
+registration and address confirmation, password reset and change, the Google sign-in, allauth's pages and the
+admin's password form answer 403 with `{"detail": ..., "code": "ibercivis_account_only"}`.
+`users/ibercivis_account_only.py` holds the list, and names the test that keeps it complete.
+
+Nothing is deleted or changed by turning it on: no password, no Google connection, no account.
+Turning it off reopens each one as it was. With it on, **an arrival at an address an account here
+holds is offered the link** (previous section), whatever `IBERCIVIS_ACCOUNT_LINKING` says: it is the
+only way back to that account.
+
+The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
+`{"ibercivis_account_only": true}`, and hides its password form, its reset pages and its Google
+button. The Flutter client shows the `detail` the API refuses its password and Google sign-ins with,
+and "Registration failed" on its sign-up screen.
+
+**Ending every sign-in already issued** is a separate step, run once the setting is on:
+`manage.py end_every_sign_in`. Its docstring says what it deletes and what it leaves.
+
+**Staff reach the admin through a link made on the server**, for the reasons
+`users/admin_sign_in_link.py` gives:
+
+```sh
+docker compose exec api python manage.py admin_sign_in_link rosa@openred.invalid
+```
+
+The link is `https://<Site domain>/admin/sign-in/...`, or `http://` for `localhost`, so the Site's
+domain has to be this API's address (`manage.py update_site`). Locally the React app's dev server
+proxies the API, so `/admin/` after a web sign-in proves nothing about production.
 
 ### What this verifies
 
@@ -405,6 +438,8 @@ OAuth2 code flow together at all. Both lists agree, so a deployment from either 
 same.
 
 ### What stays open, and why that is a decision
+
+All of this holds while `IBERCIVIS_ACCOUNT_ONLY` is off. On, the previous section's list closes it.
 
 **`POST /dj-rest-auth/registration/` stays open.** The React app no longer offers a sign-up form,
 and the Flutter client now offers an Ibercivis account as well, but it still creates accounts of
@@ -423,8 +458,7 @@ API's own form have always been. It was named `user`, and the next one `user_1`:
 offers it, which is the first name, and the service sends none. It now reads the first carrying
 anything, so a Google sign-in by somebody with no given name is named from its address too.
 
-Nothing here depends on the username: sign-in is by address, `/admin/` is for the accounts that
-have a password, and only `UserSerializer` serves it, to the account asking for its own profile.
+Nothing here depends on the username: sign-in is by address, `/admin/` is for staff, and only `UserSerializer` serves it, to the account asking for its own profile.
 
 `compose.yaml` here sets none of the five variables: started on its own, this API has no service to
 reach. The stack in `Ibercivis/citsci-federation` that runs it next to the service sets all five.

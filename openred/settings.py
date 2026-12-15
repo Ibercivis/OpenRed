@@ -15,6 +15,7 @@ from decouple import config, Csv
 import os
 
 from openred.ibercivis_account_settings import (
+    ibercivis_account_only,
     ibercivis_account_provider,
     ibercivis_account_redirect_uris,
 )
@@ -91,6 +92,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'users.ibercivis_account_only.IbercivisAccountOnlyMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 
@@ -404,6 +406,14 @@ IBERCIVIS_ACCOUNT_PROVIDER = 'ibercivis'
 # What it switches is described in users/account_link.py. Off, accounts already
 # linked keep signing in.
 IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', default=False, cast=bool)
+
+# Leaves only the Ibercivis account to sign in with, and turns linking on with it.
+# users/ibercivis_account_only.py says what closes and what stays open. Refused
+# without an issuer, which would leave nobody able to sign in.
+IBERCIVIS_ACCOUNT_ONLY = ibercivis_account_only(
+    config('IBERCIVIS_ACCOUNT_ONLY', default=False, cast=bool),
+    issuer=IBERCIVIS_ACCOUNT_ISSUER,
+)
 
 # The version of the wording the React app and the Flutter client show when they
 # offer the link. Each client sends the version it showed, an acceptance of any
