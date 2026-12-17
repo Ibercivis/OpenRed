@@ -1,4 +1,21 @@
-"""Sign-in tokens: one for each sign-in, and which client each went to."""
+"""Sign-in tokens: one for each sign-in, which client each went to, and how
+long it lasts.
+
+A token in a browser ends `SIGN_IN_TOKEN_BROWSER_LIFETIME` after the sign-in,
+used or not, because a browser may be a shared computer somebody walked away
+from. A token on a phone ends after `SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME` without
+use, and every use renews it.
+
+A token past its end is refused with DRF's own answer to a token it does not
+know, and deleted as it is refused. The Flutter app already handles that
+answer, as it does for a token deleted by signing out.
+"""
+from datetime import timedelta
+
+from django.conf import settings
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
+from rest_framework import exceptions
 from rest_framework.authentication import TokenAuthentication
 
 from users.models import SignInToken
@@ -10,9 +27,33 @@ MOBILE_APP_HEADER = 'X-Citsci-App'
 # build of the Flutter app already installed sends it, the header or not.
 FLUTTER_USER_AGENT_PREFIX = 'Dart/'
 
+# A phone token's use is written at most this often, so a request costs no write.
+LAST_USED_RESOLUTION = timedelta(days=1)
+
 
 class SignInTokenAuthentication(TokenAuthentication):
     model = SignInToken
+
+    def authenticate_credentials(self, key):
+        user, token = super().authenticate_credentials(key)
+        now = timezone.now()
+        if has_expired(token, now):
+            # Its `IbercivisAccountSignOut`, if any, goes with it.
+            token.delete()
+            raise exceptions.AuthenticationFailed(_('Invalid token.'))
+        if token.client == SignInToken.Client.PHONE and now - token.last_used >= LAST_USED_RESOLUTION:
+            # Held to the same condition in the database, so the requests a phone sends together
+            # write once, and none moves `last_used` back.
+            SignInToken.objects.filter(
+                pk=token.pk, last_used__lte=now - LAST_USED_RESOLUTION,
+            ).update(last_used=now)
+        return user, token
+
+
+def has_expired(token, now):
+    if token.client == SignInToken.Client.PHONE:
+        return token.last_used <= now - settings.SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME
+    return token.created <= now - settings.SIGN_IN_TOKEN_BROWSER_LIFETIME
 
 
 def client_of(request):

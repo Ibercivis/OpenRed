@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 from decouple import config, Csv
 import os
@@ -221,6 +222,14 @@ AWS_SES_CONFIGURATION_SET = config('AWS_SES_CONFIGURATION_SET', default=None)  #
 # Email settings
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@ibercivis.es')
 SERVER_EMAIL = config('SERVER_EMAIL', default='noreply@ibercivis.es')
+
+# A browser's sign-in token ends this long after the sign-in, used or not. It is
+# the longest session the Ibercivis sign-in service allows (its realm's
+# ssoSessionMaxLifespan, Keycloak's default of 36000 seconds), so signing in
+# here never outlasts signing in there. users/authentication.py holds the rule.
+SIGN_IN_TOKEN_BROWSER_LIFETIME = timedelta(hours=10)
+# A phone's token ends after this long without use: a phone is its owner's own, not a shared computer.
+SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME = timedelta(days=30)
 
 # Configuración de dj-rest-auth
 REST_AUTH = {
@@ -587,7 +596,6 @@ RQ_SHOW_ADMIN_LINK = True  # Show RQ link in admin
 
 # Scheduled jobs configuration
 # To activate: python manage.py rqscheduler (in separate terminal)
-from datetime import timedelta
 
 # GHS-SMOD Degree of Urbanisation raster (see measures/urban_class.py).
 # Download with: python manage.py urban_class fetch
