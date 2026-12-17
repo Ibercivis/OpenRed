@@ -93,6 +93,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'users.session_lifetime.SessionLifetimeMiddleware',
     'users.ibercivis_account_only.IbercivisAccountOnlyMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -230,6 +231,10 @@ SERVER_EMAIL = config('SERVER_EMAIL', default='noreply@ibercivis.es')
 SIGN_IN_TOKEN_BROWSER_LIFETIME = timedelta(hours=10)
 # A phone's token ends after this long without use: a phone is its owner's own, not a shared computer.
 SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME = timedelta(days=30)
+
+# A Django session lasts no longer than a browser's token, so a cookie nobody uses
+# expires as well. users/session_lifetime.py holds the limit for a session in use.
+SESSION_COOKIE_AGE = int(SIGN_IN_TOKEN_BROWSER_LIFETIME.total_seconds())
 
 # Configuración de dj-rest-auth
 REST_AUTH = {
