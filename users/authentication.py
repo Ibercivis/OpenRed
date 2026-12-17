@@ -13,6 +13,7 @@ answer, as it does for a token deleted by signing out.
 from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from rest_framework import exceptions
@@ -56,6 +57,14 @@ def has_expired(token, now):
     return token.created <= now - settings.SIGN_IN_TOKEN_BROWSER_LIFETIME
 
 
+def expired(now):
+    """`has_expired`, as a filter."""
+    return (
+        Q(client=SignInToken.Client.PHONE, last_used__lte=now - settings.SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME)
+        | Q(client=SignInToken.Client.BROWSER, created__lte=now - settings.SIGN_IN_TOKEN_BROWSER_LIFETIME)
+    )
+
+
 def client_of(request):
     """Whether a sign-in request comes from the Flutter app or from a browser.
 
@@ -74,7 +83,12 @@ def create_sign_in_token(token_model, user, serializer):
 
     A view that knows its client better than the request's headers do says so
     in `sign_in_client`, as the Ibercivis sign-in does from its callback.
+
+    The account's expired tokens are deleted first. A token left in a browser
+    nobody returns to is never presented again, so it would not be deleted as
+    it is refused, and no periodic task deletes it either.
     """
+    token_model.objects.filter(expired(timezone.now()), user=user).delete()
     view = serializer.context['view']
     client = getattr(view, 'sign_in_client', None) or client_of(serializer.context['request'])
     return token_model.objects.create(user=user, client=client)

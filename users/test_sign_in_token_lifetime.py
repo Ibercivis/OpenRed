@@ -163,3 +163,37 @@ class SigningInAgainWithAnIbercivisAccountAfterExpiry(SignInCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(who_am_i(response.json()['key']).status_code, 200)
+
+
+class SigningInClearsAwayExpiredTokens(TokenLifetimeCase):
+    """A sign-in deletes its account's expired tokens, with their
+    `IbercivisAccountSignOut`. `create_sign_in_token` says why."""
+
+    def token(self, client, created, last_used=None, user=None):
+        return SignInToken.objects.create(
+            user=user or self.user, client=client, created=created, last_used=last_used or created,
+        )
+
+    def test_the_account_s_expired_tokens_go_and_its_live_ones_stay(self):
+        now = timezone.now()
+        browser, phone = SignInToken.Client.BROWSER, SignInToken.Client.PHONE
+        abandoned_browser = self.token(browser, now - BROWSER_LIFETIME - A_SECOND)
+        IbercivisAccountSignOut.objects.create(token=abandoned_browser, url='http://ibercivis.test/logout')
+        live_browser = self.token(browser, now - timedelta(hours=1))
+        self.token(phone, now - PHONE_IDLE_LIFETIME - A_SECOND)  # a phone nobody used again
+        # Signed in long ago and used today: a phone's lifetime counts from its last use.
+        in_use_phone = self.token(phone, now - PHONE_IDLE_LIFETIME - A_SECOND, last_used=now)
+        theirs = self.token(
+            browser, now - BROWSER_LIFETIME - A_SECOND, user=a_person('steward@openred.invalid'),
+        )
+
+        response = APIClient().post(
+            PASSWORD_SIGN_IN, {'email': self.user.email, 'password': PASSWORD}, format='json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(
+            set(SignInToken.objects.values_list('key', flat=True)),
+            {live_browser.key, in_use_phone.key, response.json()['key'], theirs.key},
+        )
+        self.assertFalse(IbercivisAccountSignOut.objects.exists())
