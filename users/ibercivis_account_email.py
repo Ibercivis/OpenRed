@@ -17,12 +17,21 @@ What that closes, with the setting on:
 - the Django admin: the address on the user form, and allauth's address rows
   (`users/admin.py`).
 
+What it adds: `copy_the_address`, at each Ibercivis sign-in.
+
 With the setting off, each of them works as it did.
 """
+import logging
+
+from allauth.account.models import EmailAddress
 from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.db import transaction
 from rest_framework.exceptions import PermissionDenied
 
 from users.ibercivis_account_only import CODE
+
+logger = logging.getLogger(__name__)
 
 MESSAGE = (
     'El correo electrónico de tu cuenta de OpenRed se cambia en tu cuenta Ibercivis. '
@@ -39,3 +48,48 @@ def refuse_a_change(user, email):
     if settings.IBERCIVIS_ACCOUNT_ONLY and user is not None and email != user.email:
         raise PermissionDenied({'detail': MESSAGE, 'code': CODE})
     return email
+
+
+def copy_the_address(sender, request, sociallogin, **kwargs):
+    """Gives an account the address of its Ibercivis account, at each sign-in.
+
+    allauth sends `social_account_updated` when a sign-in finds an Ibercivis
+    account it already knows, after it has stored the claims of the new ID
+    token. The sign-in that creates the account sets the address itself.
+
+    Addresses are compared without regard to letter case, as everywhere in
+    OpenRed. The same address in other letter case changes nothing. If another
+    account here holds the address, in `auth_user` or in allauth's
+    `account_emailaddress`, nothing changes either. The log says which account
+    kept its address, so somebody can decide which account the address belongs
+    to. It names no address.
+
+    The address row is replaced, so the old address is free for somebody else.
+    It keeps the ID token's `email_verified`, as allauth does when the sign-in
+    creates the account.
+    """
+    account = sociallogin.account
+    if not settings.IBERCIVIS_ACCOUNT_ONLY or account.provider != settings.IBERCIVIS_ACCOUNT_PROVIDER:
+        return
+    user = account.user
+    email = account.extra_data['email']
+    if email.lower() == user.email.lower():
+        return
+    held = (
+        get_user_model().objects.filter(email__iexact=email).exclude(pk=user.pk).exists()
+        or EmailAddress.objects.filter(email__iexact=email).exclude(user=user).exists()
+    )
+    if held:
+        logger.warning(
+            'Ibercivis sign-in: another account holds the address of this Ibercivis account, '
+            'so account %s keeps its own address', user.pk,
+        )
+        return
+    with transaction.atomic():
+        user.email = email
+        user.save(update_fields=['email'])
+        EmailAddress.objects.filter(user=user).delete()
+        EmailAddress.objects.create(
+            user=user, email=email.lower(), primary=True,
+            verified=account.extra_data.get('email_verified') is True,
+        )

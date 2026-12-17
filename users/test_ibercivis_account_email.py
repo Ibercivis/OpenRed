@@ -8,6 +8,8 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from users.test_ibercivis_account_sign_in import SAYS, SignInCase, an_id_token
+
 NEW_ADDRESS = 'somewhere-new@openred.invalid'
 
 
@@ -178,3 +180,78 @@ class TheAdmin(TestCase):
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(User.objects.filter(pk=self.person.pk).exists())
+
+
+@override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+class TheAddressAtEachIbercivisSignIn(SignInCase):
+    """An account that signs in with an Ibercivis account takes the address the ID token carries."""
+
+    def setUp(self):
+        super().setUp()
+        self.assertEqual(self.sign_in().status_code, 200)
+        self.person = User.objects.get(email=SAYS['email'])
+
+    def sign_in_with(self, **claims):
+        response = self.sign_in(an_id_token(**claims))
+        self.assertEqual(response.status_code, 200, response.content)
+        return self.me(response.json()['key'])
+
+    def addresses(self):
+        return list(EmailAddress.objects.filter(user=self.person).values_list('email', 'verified', 'primary'))
+
+    def test_a_new_address_is_copied_onto_the_account(self):
+        me = self.sign_in_with(email=NEW_ADDRESS)
+
+        self.assertEqual(me['email'], NEW_ADDRESS)
+        self.assertEqual(me['id'], self.person.pk)
+        self.assertEqual(self.addresses(), [(NEW_ADDRESS, True, True)])
+
+    def test_the_old_address_is_left_for_somebody_else(self):
+        self.sign_in_with(email=NEW_ADDRESS)
+
+        self.assertFalse(User.objects.filter(email__iexact=SAYS['email']).exists())
+        self.assertFalse(EmailAddress.objects.filter(email__iexact=SAYS['email']).exists())
+
+    def test_an_address_the_service_did_not_confirm_is_copied_as_not_confirmed(self):
+        # As when the sign-in creates the account: allauth keeps the token's
+        # `email_verified` on the address row, and nothing can link to the
+        # account by an address that is not confirmed.
+        self.sign_in_with(email=NEW_ADDRESS, email_verified=False)
+
+        self.assertEqual(self.addresses(), [(NEW_ADDRESS, False, True)])
+
+    def test_the_same_address_in_other_letter_case_changes_nothing(self):
+        me = self.sign_in_with(email=SAYS['email'].upper())
+
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
+
+    def test_an_address_another_account_holds_changes_nothing_and_is_logged(self):
+        User.objects.create_user('other', NEW_ADDRESS.upper(), 'a-password-1')
+
+        with self.assertLogs('users.ibercivis_account_email', 'WARNING') as logged:
+            me = self.sign_in_with(email=NEW_ADDRESS)
+
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
+        [line] = logged.output
+        self.assertIn(str(self.person.pk), line)
+        # Neither address goes into the log.
+        self.assertNotIn(NEW_ADDRESS.split('@')[0], line.lower())
+        self.assertNotIn(SAYS['email'].split('@')[0], line)
+
+    def test_an_address_another_account_holds_only_in_allauths_table_changes_nothing(self):
+        other = User.objects.create_user('other', 'other@openred.invalid', 'a-password-1')
+        EmailAddress.objects.create(user=other, email=NEW_ADDRESS, verified=False)
+
+        with self.assertLogs('users.ibercivis_account_email', 'WARNING'):
+            me = self.sign_in_with(email=NEW_ADDRESS)
+
+        self.assertEqual(me['email'], SAYS['email'])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_the_address_stays_as_it_was(self):
+        me = self.sign_in_with(email=NEW_ADDRESS)
+
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
