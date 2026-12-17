@@ -206,10 +206,15 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
         self.assertFalse(User.objects.filter(email__iexact=SAYS['email']).exists())
         self.assertFalse(EmailAddress.objects.filter(email__iexact=SAYS['email']).exists())
 
-    def test_an_address_the_service_did_not_confirm_is_copied_as_not_confirmed(self):
-        self.sign_in_with(email=NEW_ADDRESS, email_verified=False)
+    def test_an_address_the_service_did_not_confirm_changes_nothing_and_is_logged(self):
+        with self.assertLogs('users.ibercivis_account_email', 'WARNING') as logged:
+            me = self.sign_in_with(email=NEW_ADDRESS, email_verified=False)
 
-        self.assertEqual(self.addresses(), [(NEW_ADDRESS, False, True)])
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
+        [line] = logged.output
+        self.assertIn(str(self.person.pk), line)
+        self.assertNotIn(NEW_ADDRESS.split('@')[0], line.lower())
 
     def test_the_same_address_in_other_letter_case_changes_nothing(self):
         me = self.sign_in_with(email=SAYS['email'].upper())

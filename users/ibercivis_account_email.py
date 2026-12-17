@@ -64,9 +64,11 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
     kept its address, so somebody can decide which account the address belongs
     to. It names no address.
 
+    An address that the ID token does not say is confirmed changes nothing, and
+    the log says so. Otherwise a confirmed address would give way to one that
+    nobody confirmed, and the link check reads that confirmation.
+
     The address row is replaced, so the old address is free for somebody else.
-    It keeps the ID token's `email_verified`, as allauth does when the sign-in
-    creates the account.
     """
     account = sociallogin.account
     if not settings.IBERCIVIS_ACCOUNT_ONLY or account.provider != settings.IBERCIVIS_ACCOUNT_PROVIDER:
@@ -74,6 +76,12 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
     user = account.user
     email = account.extra_data['email']
     if email.lower() == user.email.lower():
+        return
+    if account.extra_data.get('email_verified') is not True:
+        logger.warning(
+            'Ibercivis sign-in: the Ibercivis account does not say its address is confirmed, '
+            'so account %s keeps its own address', user.pk,
+        )
         return
     held = (
         get_user_model().objects.filter(email__iexact=email).exclude(pk=user.pk).exists()
@@ -89,7 +97,4 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
         user.email = email
         user.save(update_fields=['email'])
         EmailAddress.objects.filter(user=user).delete()
-        EmailAddress.objects.create(
-            user=user, email=email.lower(), primary=True,
-            verified=account.extra_data.get('email_verified') is True,
-        )
+        EmailAddress.objects.create(user=user, email=email.lower(), primary=True, verified=True)
