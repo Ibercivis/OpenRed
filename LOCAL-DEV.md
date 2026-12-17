@@ -302,8 +302,7 @@ second way in, next to the email and password, and it is off unless these are se
 | `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET` | This API's client at the service. |
 | `IBERCIVIS_ACCOUNT_REDIRECT_URI` | The React app's callback page, `<app>/auth/ibercivis/callback`. |
 | `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` | The Flutter client's callback, a scheme of its own: `es.ibercivis.openred:/oauth2redirect`. Unset where there is no mobile app to serve. |
-| `IBERCIVIS_ACCOUNT_LINKING` | Off by default. "An account that already exists" below says what `True` does. |
-| `IBERCIVIS_ACCOUNT_ONLY` | Off by default. "Closing every other way in" below says what `True` does. Refused without an issuer. |
+| `IBERCIVIS_ACCOUNT_ONLY` | Off by default. "An account that already exists" and "Closing every other way in" below say what `True` does. Refused without an issuer. |
 
 Set the issuer and leave `IBERCIVIS_ACCOUNT_CLIENT_ID`, `IBERCIVIS_ACCOUNT_CLIENT_SECRET`, or
 `IBERCIVIS_ACCOUNT_REDIRECT_URI` empty and the API refuses to start, naming them
@@ -362,7 +361,7 @@ What an account created this way is:
 
 ### An account that already exists
 
-With `IBERCIVIS_ACCOUNT_LINKING` off, an arrival at an address an account here already holds is
+With `IBERCIVIS_ACCOUNT_ONLY` off, an arrival at an address an account here already holds is
 refused with 400 under `email`, and that account keeps signing in as before.
 
 On, the sign-in answers **202** with `{link_ticket, email}` and no token. The React app and the
@@ -386,13 +385,12 @@ string. An answer naming another version is refused. `IbercivisAccountLink` reco
 accepted and when. **The text is a placeholder** until the wording shared by the Ibercivis sites is
 agreed.
 
-**Leave the switch off outside local testing** until the Ibercivis sites close their own sign-ins
-together and leave only this one. `IBERCIVIS_ACCOUNT_ONLY`, which does that, turns linking on with
-it. Turning it off again stops new links. An account already linked
-keeps signing in through Ibercivis.
+The link has no setting of its own. `IBERCIVIS_ACCOUNT_ONLY` turns it on, and closes every other way
+in at the same time (next section). The link is needed only from that day: before it, the existing
+account still signs in with its password. Turning the setting off again stops new links. An account already linked keeps signing in through Ibercivis.
 
-To try it locally, sign in with an Ibercivis account at the address of a seeded account. The seeded
-accounts have confirmed addresses.
+To try it locally, set `IBERCIVIS_ACCOUNT_ONLY=True` and sign in with an Ibercivis account at the
+address of a seeded account. The seeded accounts have confirmed addresses.
 
 ### Closing every other way in
 
@@ -403,8 +401,7 @@ admin's password form answer 403 with `{"detail": ..., "code": "ibercivis_accoun
 
 Nothing is deleted or changed by turning it on: no password, no Google connection, no account.
 Turning it off reopens each one as it was. With it on, **an arrival at an address an account here
-holds is offered the link** (previous section), whatever `IBERCIVIS_ACCOUNT_LINKING` says: it is the
-only way back to that account.
+holds is offered the link** (previous section): it is the only way back to that account.
 
 The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
 `{"ibercivis_account_only": true}`, and hides its password form, its reset pages and its Google

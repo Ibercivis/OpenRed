@@ -6,10 +6,9 @@ answers 202 with an offer instead of a token, and only
 Ibercivis account to the existing one and signs in. The account is not re-keyed:
 its devices, tracks and measurements stay where they are.
 
-Off unless `IBERCIVIS_ACCOUNT_LINKING` or `IBERCIVIS_ACCOUNT_ONLY` is set: once
-an Ibercivis account is the only way in, linking is the only way back to an
-account. Off, such an arrival is refused as it always was. LOCAL-DEV.md says when
-each is meant to be switched on.
+Off unless `IBERCIVIS_ACCOUNT_ONLY` is set: once an Ibercivis account is the
+only way in, linking is the only way back to an account. Off, such an arrival is
+refused as it always was. LOCAL-DEV.md says when it is meant to be switched on.
 
 What the offer carries between the two requests -- which account, the claims the
 service vouched for, where to sign out -- travels inside it, encrypted, rather
@@ -38,7 +37,7 @@ OFFER_LIFETIME = 300
 
 
 def linking_is_on():
-    return settings.IBERCIVIS_ACCOUNT_LINKING or settings.IBERCIVIS_ACCOUNT_ONLY
+    return settings.IBERCIVIS_ACCOUNT_ONLY
 
 
 def account_to_link(claims):

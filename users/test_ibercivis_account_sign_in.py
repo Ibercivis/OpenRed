@@ -360,10 +360,10 @@ class TheAccountItCreates(SignInCase):
         self.assertEqual(User.objects.count(), 1)
 
 
-@override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
+@override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
 class AnAddressAlreadyInUse(SignInCase):
     """Somebody who already signs in here with a password, arriving with the same address,
-    while linking is off.
+    while `IBERCIVIS_ACCOUNT_ONLY` is off, so linking is off.
 
     They get no second account, and nothing connects the two. The Google sign-in
     this project has always had does connect them, and keeps doing it:
@@ -413,7 +413,7 @@ LINK = '/dj-rest-auth/ibercivis/link/'
 WORDING = '2026-12-placeholder'
 
 
-@override_settings(IBERCIVIS_ACCOUNT_LINKING=True, IBERCIVIS_ACCOUNT_LINK_WORDING=WORDING)
+@override_settings(IBERCIVIS_ACCOUNT_ONLY=True, IBERCIVIS_ACCOUNT_LINK_WORDING=WORDING)
 class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
     """Somebody who already has an account here, arriving with its confirmed address.
 
@@ -472,17 +472,6 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
 
-    def test_the_account_still_signs_in_with_its_password(self):
-        # Until the day this application's own sign-in closes, which is a
-        # separate change.
-        self.accept(self.offer())
-
-        response = APIClient().post(
-            PASSWORD_SIGN_IN,
-            {'email': SAYS['email'], 'password': 'the-password-they-had'}, format='json',
-        )
-        self.assertEqual(response.status_code, 200, response.content)
-
     def assert_refused(self, response):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertNotIn('key', response.json())
@@ -534,8 +523,8 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertEqual(SocialAccount.objects.get().uid, IBERCIVIS_ACCOUNT_ID)
 
-    @override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
-    def test_with_linking_off_the_arrival_is_refused_as_before(self):
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_the_arrival_is_refused_as_before(self):
         response = self.sign_in()
 
         self.assert_refused(response)
@@ -574,9 +563,9 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
 
         self.assert_refused(self.accept(offer))
 
-    @override_settings(IBERCIVIS_ACCOUNT_LINKING=False)
-    def test_an_offer_answered_after_linking_was_switched_off_is_refused(self):
-        with override_settings(IBERCIVIS_ACCOUNT_LINKING=True):
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_an_offer_answered_after_the_setting_was_switched_off_is_refused(self):
+        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
             offer = self.offer()
 
         self.assert_refused(self.accept(offer))

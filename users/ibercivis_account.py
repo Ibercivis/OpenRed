@@ -39,7 +39,7 @@ neither does on its own, and nothing more:
   token answers with the address. A person has one API token here, so what is
   kept is the address of their latest Ibercivis sign-in on the web.
 * an arrival at an address an account here already holds is either refused or,
-  with `IBERCIVIS_ACCOUNT_LINKING` on, offered the link to that account.
+  with `IBERCIVIS_ACCOUNT_ONLY` on, offered the link to that account.
   dj-rest-auth refuses it outright, so the decision is taken here, before allauth
   signs anybody in. `users/account_link.py` has the rest.
 """
