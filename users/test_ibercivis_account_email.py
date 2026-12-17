@@ -1,8 +1,4 @@
-"""The email address of an account while `IBERCIVIS_ACCOUNT_ONLY` is on.
-
-The address changes only in the Ibercivis account, and OpenRed copies it at each
-Ibercivis sign-in. `users/ibercivis_account_email.py` says why.
-"""
+"""Tests for `users/ibercivis_account_email.py` and the routes it lists."""
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
@@ -94,7 +90,7 @@ class AllauthsPageForAddresses(TestCase):
 
 
 class TheAdmin(TestCase):
-    """Staff at the Django admin: the user form, and allauth's address rows."""
+    """Staff at the Django admin."""
 
     def setUp(self):
         self.person = User.objects.create_user('person', 'person@openred.invalid', 'a-password-1')
@@ -155,8 +151,6 @@ class TheAdmin(TestCase):
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_no_action_marks_an_address_confirmed(self):
-        # Whether an address is confirmed decides whether an account can be
-        # linked, so it stays as it is while the setting is on.
         self.address.verified = False
         self.address.save()
 
@@ -213,9 +207,6 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
         self.assertFalse(EmailAddress.objects.filter(email__iexact=SAYS['email']).exists())
 
     def test_an_address_the_service_did_not_confirm_is_copied_as_not_confirmed(self):
-        # As when the sign-in creates the account: allauth keeps the token's
-        # `email_verified` on the address row, and nothing can link to the
-        # account by an address that is not confirmed.
         self.sign_in_with(email=NEW_ADDRESS, email_verified=False)
 
         self.assertEqual(self.addresses(), [(NEW_ADDRESS, False, True)])

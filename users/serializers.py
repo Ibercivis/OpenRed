@@ -21,8 +21,7 @@ class UserSerializer(serializers.ModelSerializer):
         return account.uid if account else None
 
     def validate_email(self, email):
-        # While IBERCIVIS_ACCOUNT_ONLY is on, the address changes only in the
-        # Ibercivis account. users/ibercivis_account_email.py says why.
+        # users/ibercivis_account_email.py says when and why this refuses.
         return refuse_a_change(self.instance, email)
 
     class Meta:
