@@ -403,13 +403,10 @@ IBERCIVIS_ACCOUNT_CLIENT_SECRET = config('IBERCIVIS_ACCOUNT_CLIENT_SECRET', defa
 # identifier for the profile screen.
 IBERCIVIS_ACCOUNT_PROVIDER = 'ibercivis'
 
-# What it switches is described in users/account_link.py. Off, accounts already
-# linked keep signing in.
-IBERCIVIS_ACCOUNT_LINKING = config('IBERCIVIS_ACCOUNT_LINKING', default=False, cast=bool)
-
 # Leaves only the Ibercivis account to sign in with, and turns linking on with it.
-# users/ibercivis_account_only.py says what closes and what stays open. Refused
-# without an issuer, which would leave nobody able to sign in.
+# users/ibercivis_account_only.py says what closes and what stays open, and
+# users/account_link.py what linking does. Off, accounts already linked keep
+# signing in. Refused without an issuer, which would leave nobody able to sign in.
 IBERCIVIS_ACCOUNT_ONLY = ibercivis_account_only(
     config('IBERCIVIS_ACCOUNT_ONLY', default=False, cast=bool),
     issuer=IBERCIVIS_ACCOUNT_ISSUER,

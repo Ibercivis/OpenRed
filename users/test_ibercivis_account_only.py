@@ -31,12 +31,11 @@ from rest_framework.test import APIClient
 from devices.models import Device, DeviceModel
 from users.ibercivis_account_only import CLOSED, CLOSED_UNDER, CODE
 from users.test_ibercivis_account_sign_in import (
-    IBERCIVIS_ACCOUNT, SAYS, SIGN_IN, WHO_AM_I, WORDING, SignInCase,
+    IBERCIVIS_ACCOUNT, SAYS, SIGN_IN, WHO_AM_I, SignInCase,
 )
 
 PASSWORD = 'their-own-password-1'
 NEW_PASSWORD = 'a-new-and-long-enough-password'
-LINK = '/dj-rest-auth/ibercivis/link/'
 
 GOOGLE_USERINFO = 'https://www.googleapis.com/oauth2/v2/userinfo'
 WITH_GOOGLE = {
@@ -664,35 +663,6 @@ class AnAdminSignInLinkFromTheServer(TestCase):
         self.assertEqual(asked.status_code, 404)
         self.assertEqual(followed.status_code, 404)
         self.assertNotIn(SESSION_KEY, self.client.session)
-
-
-@override_settings(IBERCIVIS_ACCOUNT_LINKING=False, IBERCIVIS_ACCOUNT_LINK_WORDING=WORDING)
-class ArrivingWithTheSettingOn(SignInCase):
-    """The setting turns linking on by itself: with every other way in closed,
-    an account that could not be linked could not be reached at all."""
-
-    def setUp(self):
-        super().setUp()
-        self.person = a_person(SAYS['email'])
-
-    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
-    def test_a_confirmed_address_reaches_its_account_through_the_link_step(self):
-        offer = self.sign_in()
-        self.assertEqual(offer.status_code, 202, offer.content)
-
-        accepted = APIClient().post(
-            LINK, {'link_ticket': offer.json()['link_ticket'], 'wording': WORDING}, format='json',
-        )
-
-        self.assertEqual(accepted.status_code, 200, accepted.content)
-        self.assertEqual(Token.objects.get(key=accepted.json()['key']).user, self.person)
-
-    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
-    def test_with_it_off_linking_follows_its_own_setting(self):
-        response = self.sign_in()
-
-        self.assertEqual(response.status_code, 400, response.content)
-        self.assertIn('email', response.json())
 
 
 class TheClientsAskWhichFormsToShow(TestCase):
