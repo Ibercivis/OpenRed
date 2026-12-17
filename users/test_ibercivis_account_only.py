@@ -674,13 +674,13 @@ class TheClientsAskWhichFormsToShow(TestCase):
         response = APIClient().get('/dj-rest-auth/sign-in-options/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {'ibercivis_account_only': True})
+        self.assertIs(response.json()['ibercivis_account_only'], True)
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_and_when_not(self):
         response = APIClient().get('/dj-rest-auth/sign-in-options/')
 
-        self.assertEqual(response.json(), {'ibercivis_account_only': False})
+        self.assertIs(response.json()['ibercivis_account_only'], False)
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_a_token_that_no_longer_exists_does_not_stop_it_answering(self):

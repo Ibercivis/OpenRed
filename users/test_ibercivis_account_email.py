@@ -255,3 +255,23 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
 
         self.assertEqual(me['email'], SAYS['email'])
         self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
+
+
+class TheClientsAskWhereTheAddressChanges(TestCase):
+    """`GET /dj-rest-auth/sign-in-options/` names the page of the Ibercivis account,
+    where the web app's profile page sends a person to change their address."""
+
+    def options(self):
+        return APIClient().get('/dj-rest-auth/sign-in-options/').json()
+
+    @override_settings(IBERCIVIS_ACCOUNT_ISSUER='http://ibercivis.test/realms/citsci')
+    def test_it_is_the_account_page_of_the_issuer(self):
+        self.assertEqual(self.options()['ibercivis_account_url'], 'http://ibercivis.test/realms/citsci/account')
+
+    @override_settings(IBERCIVIS_ACCOUNT_ISSUER='http://ibercivis.test/realms/citsci/')
+    def test_a_trailing_slash_on_the_issuer_makes_no_double_slash(self):
+        self.assertEqual(self.options()['ibercivis_account_url'], 'http://ibercivis.test/realms/citsci/account')
+
+    @override_settings(IBERCIVIS_ACCOUNT_ISSUER='')
+    def test_it_is_null_without_an_ibercivis_account_configured(self):
+        self.assertIsNone(self.options()['ibercivis_account_url'])
