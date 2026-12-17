@@ -25,6 +25,7 @@ from users.ibercivis_account import (
 )
 from users.admin_sign_in_link import admin_sign_in
 from users.ibercivis_account_only import SignInOptionsView
+from users.views import RegisterView
 
 urlpatterns = [
     # Ahead of the admin's own, which would take it for a page of its own.
@@ -55,6 +56,8 @@ urlpatterns = [
     # Which sign-in forms a client shows. See users/ibercivis_account_only.py.
     path('dj-rest-auth/sign-in-options/', SignInOptionsView.as_view(), name='sign-in-options'),
     path('dj-rest-auth/', include('dj_rest_auth.urls')),
+    # Ahead of dj-rest-auth's own, which it extends. See users/views.py.
+    path('dj-rest-auth/registration/', RegisterView.as_view(), name='rest_register'),
     path('dj-rest-auth/registration/', include('dj_rest_auth.registration.urls')),
     path('dj-rest-auth/google/', GoogleLogin.as_view(), name='google_login'),
     # Signing in with an Ibercivis account: the web app posts the code its

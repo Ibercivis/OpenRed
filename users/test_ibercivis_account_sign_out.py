@@ -10,10 +10,9 @@ from urllib.parse import parse_qs, urlsplit
 import responses
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import User
-from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from users.models import IbercivisAccountSignOut
+from users.models import IbercivisAccountSignOut, SignInToken
 from users.test_ibercivis_account_sign_in import (
     DISCOVERY, END_SESSION_ENDPOINT, MOBILE_REDIRECT_URI, PASSWORD_SIGN_IN, SignInCase, an_id_token,
 )
@@ -63,23 +62,23 @@ class SigningOutOfTheWebApp(SignOutCase):
 
         self.sign_out(key)
 
-        self.assertFalse(Token.objects.filter(key=key).exists())
+        self.assertFalse(SignInToken.objects.filter(key=key).exists())
         self.assertFalse(IbercivisAccountSignOut.objects.exists())
         self.assertEqual(len(self.service.calls), calls_before)
 
-    def test_the_latest_sign_in_s_id_token_is_the_one_handed_back(self):
+    def test_each_web_sign_in_signs_out_with_its_own_id_token(self):
         at_the_library = an_id_token(sid='the-library-s-session')
         at_home = an_id_token(sid='the-home-session')
-        key = self.signed_in(at_the_library)
-        self.assertEqual(self.signed_in(at_home), key)
+        library, home = self.signed_in(at_the_library), self.signed_in(at_home)
 
-        self.assertEqual(self.id_token_hint(self.sign_out(key)), [at_home])
+        self.assertEqual(self.id_token_hint(self.sign_out(library)), [at_the_library])
+        self.assertEqual(self.id_token_hint(self.sign_out(home)), [at_home])
 
     def test_a_mobile_sign_in_leaves_the_web_sign_in_s_id_token_alone(self):
         browser = an_id_token(sid='the-browser-s-session')
         phone = an_id_token(sid='the-phone-s-session')
         key = self.signed_in(browser)
-        self.assertEqual(self.signed_in(phone, redirect_uri=MOBILE_REDIRECT_URI), key)
+        self.signed_in(phone, redirect_uri=MOBILE_REDIRECT_URI)
 
         self.assertEqual(self.id_token_hint(self.sign_out(key)), [browser])
 
@@ -92,7 +91,7 @@ class SigningOutWithNothingToEndAtTheService(SignOutCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(list(response.json()), ['detail'])
-        self.assertFalse(Token.objects.filter(key=key).exists())
+        self.assertFalse(SignInToken.objects.filter(key=key).exists())
 
     def test_an_account_that_signs_in_with_a_password(self):
         veteran = User.objects.create_user('veteran', 'veteran@openred.invalid', 'a-password')
@@ -113,7 +112,7 @@ class SigningOutWithNothingToEndAtTheService(SignOutCase):
         # Signed out, then back in with a password: the address went with the first token.
         self.sign_out(self.signed_in())
 
-        self.assert_signed_out_as_before(Token.objects.create(user=User.objects.get()).key)
+        self.assert_signed_out_as_before(SignInToken.objects.create(user=User.objects.get()).key)
 
 
 class AServiceThatAnnouncesNoSignOut(SignOutCase):

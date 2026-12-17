@@ -278,8 +278,9 @@ reserved `.invalid` domain, so none of them can reach a mailbox.
 | `ada@`, `bruno@`, `chiara@`, `dani@openred.invalid` | volunteers with devices, tracks and measurements |
 
 `ACCOUNT_EMAIL_VERIFICATION` stays `'mandatory'` as in production, so the seeded accounts are given
-confirmed `EmailAddress` rows and can sign in at once. Each also gets a DRF token, which is what the
-API authenticates with.
+confirmed `EmailAddress` rows and can sign in at once. Each also gets an API token, which is what
+the API authenticates with. Every sign-in is answered with a token of its own, and signing out
+deletes only that one.
 
 **An account you register yourself is a different matter**, and the failure is confusing: sign-in
 returns `non_field_errors: El correo electrónico no ha sido verificado` and nothing on screen says
@@ -335,16 +336,13 @@ The same post naming any other `redirect_uri` answers 400.
 service's sign-out address, with that sign-in's ID token in it, against the token it answers with.
 `POST /dj-rest-auth/logout/` with that token deletes it as before and answers with the address in
 `ibercivis_sign_out_url`. The web app goes there, and the service sends it back to its home page
-without asking. The next Ibercivis sign-in in that browser asks for the password again. A person has
-one token here, shared by every browser and by the Flutter client, so the address kept is the latest
-web Ibercivis sign-in's, and a password or Google sign-in that gets the same token signs out with it
-too. Signed in with the service in two browsers, signing out in the first hands the service the
-second's ID token. If the first still has its session there, the service asks whether
-to sign out and then ends both; if not, it ends the second's without asking.
+without asking. The next Ibercivis sign-in in that browser asks for the password again. Each
+sign-in has a token of its own, so each browser signs out with its own ID token, and a password or
+Google sign-in signs out with no address.
 
 The Flutter client signs out by forgetting its token, and calls nothing here. A mobile sign-in
-keeps no sign-out address against the token — so it does not overwrite a web sign-in's on the
-shared token — and the service's session survives in the phone's browser. It would come back to the
+keeps no sign-out address against its token, and the service's session survives in the phone's
+browser. It would come back to the
 React app's home page anyway, the only address the service holds for this API's sign-out.
 
 What an account created this way is:

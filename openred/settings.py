@@ -229,7 +229,9 @@ REST_AUTH = {
     'USER_DETAILS_SERIALIZER': 'users.serializers.UserSerializer',
     'SESSION_LOGIN': False,  # Para API pura sin cookies de sesión
     'USE_JWT': False,  # Usar tokens en lugar de JWT
-    'TOKEN_MODEL': 'rest_framework.authtoken.models.Token',
+    # A token per sign-in: see users/models.py.
+    'TOKEN_MODEL': 'users.models.SignInToken',
+    'TOKEN_CREATOR': 'users.authentication.create_sign_in_token',
 }
 
 # Configuración para password reset
@@ -249,7 +251,7 @@ ENABLE_SESSION_AUTH = config('ENABLE_SESSION_AUTH', default=True, cast=bool)
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'users.authentication.SignInTokenAuthentication',
     ] + (
         ['rest_framework.authentication.SessionAuthentication']  # Para el browsable API
         if ENABLE_SESSION_AUTH else []

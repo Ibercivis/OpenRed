@@ -94,16 +94,6 @@ curl -X POST http://localhost:8000/dj-rest-auth/registration/ \
 }
 ```
 
-### Via Django Admin
-
-1. Go to `http://localhost:8000/admin/authtoken/token/`
-2. Click **"Add Token"**
-3. Select your user
-4. Save and copy the token
-
-!!! warning "Save Your Token"
-    Store your authentication token securely. You'll need it for all API requests.
-
 ## 4. Upload Your First Measurement
 
 Now that you have a project, device, and token, let's upload data!

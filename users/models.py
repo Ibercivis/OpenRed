@@ -1,5 +1,30 @@
+import secrets
+
+from django.conf import settings
 from django.db import models
-from rest_framework.authtoken.models import Token
+from django.utils import timezone
+
+
+class SignInToken(models.Model):
+    """The API token a sign-in answers with, one per sign-in.
+
+    DRF's own `Token` allows one per user, so the web app and the Flutter app
+    shared it, and signing out of one signed out the other.
+    """
+
+    key = models.CharField(max_length=40, primary_key=True, editable=False)
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sign_in_tokens',
+    )
+    created = models.DateTimeField(default=timezone.now, editable=False)
+
+    def save(self, *args, **kwargs):
+        if not self.key:
+            self.key = secrets.token_hex(20)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.key
 
 
 class IbercivisAccountSignOut(models.Model):
@@ -10,7 +35,7 @@ class IbercivisAccountSignOut(models.Model):
     it is kept.
     """
     token = models.OneToOneField(
-        Token, on_delete=models.CASCADE, primary_key=True, related_name='ibercivis_sign_out',
+        SignInToken, on_delete=models.CASCADE, primary_key=True, related_name='ibercivis_sign_out',
     )
     url = models.TextField()
 

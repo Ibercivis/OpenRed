@@ -36,8 +36,8 @@ neither does on its own, and nothing more:
   service ends it without asking only when shown an ID token, and the browser
   never holds one. So the sign-in keeps the address to visit, ID token
   included, against the API token it answers with, and the sign-out with that
-  token answers with the address. A person has one API token here, so what is
-  kept is the address of their latest Ibercivis sign-in on the web.
+  token answers with the address. Each sign-in has an API token of its own, so
+  each web sign-in keeps the address with its own ID token.
 * an arrival at an address an account here already holds is either refused or,
   with `IBERCIVIS_ACCOUNT_ONLY` on, offered the link to that account.
   dj-rest-auth refuses it outright, so the decision is taken here, before allauth
@@ -62,7 +62,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from users.account_link import ADDRESS_IN_USE, AcceptLinkSerializer, LinkOffered, account_to_link
-from users.models import IbercivisAccountSignOut
+from users.models import IbercivisAccountSignOut, SignInToken
 
 
 # Every refusal below answers the same way whatever caused it, which leaves an
@@ -240,13 +240,9 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     def login(self):
         super().login()
-        # The web app's sign-in only: the mobile app does not sign out at the
-        # service, and storing its ID token on the shared token would overwrite
-        # an active web sign-in's.
+        # The web app's sign-in only: the mobile app does not sign out at the service.
         if self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI and self.serializer.sign_out_url:
-            IbercivisAccountSignOut.objects.update_or_create(
-                token=self.token, defaults={'url': self.serializer.sign_out_url},
-            )
+            IbercivisAccountSignOut.objects.create(token=self.token, url=self.serializer.sign_out_url)
 
     def post(self, request, *args, **kwargs):
         try:
@@ -277,7 +273,12 @@ class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
 
 
 class IbercivisAccountLogoutView(LogoutView):
-    """The sign-out, which also says where to end the Ibercivis session.
+    """The sign-out, which deletes the token the request came with and no other,
+    and also says where to end the Ibercivis session.
+
+    dj-rest-auth's own sign-out deletes `request.user.auth_token`, DRF's one
+    token per user, and passes over its absence without a word. So on its own
+    it would delete no `SignInToken` at all, and this one deletes `request.auth`.
 
     When the token was the answer to a sign-in with an Ibercivis account, the
     answer carries `ibercivis_sign_out_url`. The token is deleted first, as it
@@ -289,6 +290,8 @@ class IbercivisAccountLogoutView(LogoutView):
     def logout(self, request):
         sign_out = IbercivisAccountSignOut.objects.filter(pk=getattr(request.auth, 'key', None)).first()
         response = super().logout(request)
+        if isinstance(request.auth, SignInToken):
+            request.auth.delete()
         if sign_out and response.status_code == 200:
             response.data['ibercivis_sign_out_url'] = sign_out.url
         return response

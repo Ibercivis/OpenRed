@@ -319,13 +319,11 @@ class Command(BaseCommand):
         except ImportError:  # pragma: no cover - allauth is installed
             pass
 
-        # The API authenticates with a DRF token (REST_AUTH TOKEN_MODEL).
-        try:
-            from rest_framework.authtoken.models import Token
+        # The API authenticates with a token per sign-in (REST_AUTH TOKEN_MODEL).
+        from users.models import SignInToken
 
-            Token.objects.get_or_create(user=user)
-        except ImportError:  # pragma: no cover
-            pass
+        if not SignInToken.objects.filter(user=user).exists():
+            SignInToken.objects.create(user=user)
         return user
 
     # -- main --------------------------------------------------------------
