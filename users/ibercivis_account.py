@@ -184,10 +184,12 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             claims = login.account.extra_data
             user = account_to_link(claims)
             if user:
-                # Kept in the offer only for the web app, as
+                # The offer remembers which client this is, because the answer to it names no
+                # callback. The sign-out is kept in it only for the web app, as
                 # `IbercivisAccountLoginView.login` keeps it.
-                web = self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
-                raise LinkOffered(user, claims, self.sign_out_url if web else None)
+                client = self.context['view'].sign_in_client
+                web = client == SignInToken.Client.BROWSER
+                raise LinkOffered(user, claims, self.sign_out_url if web else None, client)
         return login
 
     def validate_redirect_uri(self, redirect_uri):
@@ -249,8 +251,9 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     def login(self):
         super().login()
-        # The web app's sign-in only: the mobile app does not sign out at the service.
-        if self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI and self.serializer.sign_out_url:
+        # The web app's sign-in only: the mobile app does not sign out at the service. The token
+        # says which client it went to, as `create_sign_in_token` decided it.
+        if self.token.client == SignInToken.Client.BROWSER and self.serializer.sign_out_url:
             IbercivisAccountSignOut.objects.create(token=self.token, url=self.serializer.sign_out_url)
 
     def post(self, request, *args, **kwargs):
@@ -271,6 +274,11 @@ class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
     Answers with the same `{key}`.
     """
     serializer_class = AcceptLinkSerializer
+
+    @property
+    def sign_in_client(self):
+        # The client the offer was made to, which the answer does not name.
+        return self.serializer.client
 
     def post(self, request, *args, **kwargs):
         try:

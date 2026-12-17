@@ -93,7 +93,6 @@ class GoogleSignIn(TestCase):
         self.assertEqual(client_of(self.sign_in(**A_BROWSER)), BROWSER)
 
 
-@override_settings(IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI=MOBILE_REDIRECT_URI)
 class IbercivisAccountSignIn(SignInCase):
     def test_the_mobile_callback_gets_a_phone_token(self):
         self.assertEqual(client_of(self.sign_in(redirect_uri=MOBILE_REDIRECT_URI)), PHONE)

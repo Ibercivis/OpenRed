@@ -23,6 +23,7 @@ from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
+from users.account_link import _cipher
 from users.models import IbercivisAccountSignOut, SignInToken
 
 ISSUER = 'http://ibercivis.test/realms/citsci'
@@ -97,6 +98,7 @@ def basic_auth(header):
 @override_settings(
     SOCIALACCOUNT_PROVIDERS=IBERCIVIS_ACCOUNT,
     IBERCIVIS_ACCOUNT_REDIRECT_URI=REDIRECT_URI,
+    IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI=MOBILE_REDIRECT_URI,
     IBERCIVIS_ACCOUNT_REDIRECT_URIS=[REDIRECT_URI, MOBILE_REDIRECT_URI],
 )
 class SignInCase(TestCase):
@@ -601,6 +603,31 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(IbercivisAccountSignOut.objects.exists())
+
+    def test_on_the_web_accepting_signs_in_with_a_browser_token(self):
+        key = self.accept(self.offer(redirect_uri=REDIRECT_URI)).json()['key']
+
+        self.assertEqual(SignInToken.objects.get(key=key).client, SignInToken.Client.BROWSER)
+
+    def test_from_the_mobile_app_accepting_signs_in_with_a_phone_token(self):
+        # The app posts only the ticket and the wording's version, with no callback, so the
+        # ticket is what remembers where the sign-in began.
+        key = self.accept(self.offer(redirect_uri=MOBILE_REDIRECT_URI)).json()['key']
+
+        self.assertEqual(SignInToken.objects.get(key=key).client, SignInToken.Client.PHONE)
+
+    def test_an_offer_made_before_tickets_recorded_the_client_keeps_the_web_sign_out(self):
+        # A web offer in flight at the deploy: its ticket has no client, so the request decides.
+        offer = self.offer(redirect_uri=REDIRECT_URI)
+        pending = json.loads(_cipher().decrypt(offer['link_ticket'].encode()))
+        del pending['client']
+        offer['link_ticket'] = _cipher().encrypt(json.dumps(pending).encode()).decode()
+
+        key = self.accept(offer).json()['key']
+
+        self.assertEqual(SignInToken.objects.get(key=key).client, SignInToken.Client.BROWSER)
+        sign_out = IbercivisAccountSignOut.objects.get(token_id=key)
+        self.assertTrue(sign_out.url.startswith(END_SESSION_ENDPOINT))
 
 
 class WhoAmI(SignInCase):
