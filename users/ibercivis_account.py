@@ -232,6 +232,15 @@ class IbercivisAccountLoginView(SocialLoginView):
         return self.request.data.get('redirect_uri') or settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
 
     @property
+    def sign_in_client(self):
+        # Read by `create_sign_in_token`. The callback says which client this is, whatever the
+        # request's headers say: the mobile app's callback is a phone's, any other a browser's.
+        mobile = settings.IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI
+        if mobile and self.callback_url == mobile:
+            return SignInToken.Client.PHONE
+        return SignInToken.Client.BROWSER
+
+    @property
     def client_class(self):
         # Read when the serializer redeems the code, after its fields have been validated.
         return functools.partial(
