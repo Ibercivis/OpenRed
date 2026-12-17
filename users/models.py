@@ -10,13 +10,24 @@ class SignInToken(models.Model):
 
     DRF's own `Token` allows one per user, so the web app and the Flutter app
     shared it, and signing out of one signed out the other.
+
+    A token says which client it went to, because the two expire differently:
+    `users/authentication.py` holds both rules.
     """
+
+    class Client(models.TextChoices):
+        BROWSER = 'browser'
+        PHONE = 'phone'
 
     key = models.CharField(max_length=40, primary_key=True, editable=False)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sign_in_tokens',
     )
     created = models.DateTimeField(default=timezone.now, editable=False)
+    # Set at sign-in and never changed.
+    client = models.CharField(max_length=7, choices=Client.choices, default=Client.BROWSER, editable=False)
+    # Renewed at most once a day, so a request does not cost a write.
+    last_used = models.DateTimeField(default=timezone.now)
 
     def save(self, *args, **kwargs):
         if not self.key:
