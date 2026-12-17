@@ -5,6 +5,8 @@ from django.contrib.auth.forms import PasswordResetForm
 from django.conf import settings
 from urllib.parse import urlparse
 
+from users.ibercivis_account_email import refuse_a_change
+
 
 class UserSerializer(serializers.ModelSerializer):
     # The identifier of the Ibercivis account this user signs in with, or null.
@@ -17,6 +19,11 @@ class UserSerializer(serializers.ModelSerializer):
             provider=settings.IBERCIVIS_ACCOUNT_PROVIDER,
         ).first()
         return account.uid if account else None
+
+    def validate_email(self, email):
+        # While IBERCIVIS_ACCOUNT_ONLY is on, the address changes only in the
+        # Ibercivis account. users/ibercivis_account_email.py says why.
+        return refuse_a_change(self.instance, email)
 
     class Meta:
         model = User
