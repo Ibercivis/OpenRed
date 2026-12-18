@@ -111,6 +111,10 @@ class TheAdmin(TestCase):
             'is_active': 'on',
             'date_joined_0': '2026-01-01',
             'date_joined_1': '00:00:00',
+            # The form also has the person's sign-ins (users/admin.py). The
+            # person has none, but the admin refuses a form without these fields.
+            'sign_in_tokens-TOTAL_FORMS': '0',
+            'sign_in_tokens-INITIAL_FORMS': '0',
         })
 
     def the_user_form(self):
