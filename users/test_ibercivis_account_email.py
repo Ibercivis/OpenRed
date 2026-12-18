@@ -3,7 +3,6 @@ from unittest import mock
 
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import User
-from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -249,8 +248,17 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
 
     def test_an_address_another_sign_in_takes_at_the_same_moment_changes_nothing_and_is_logged(self):
         # Another account takes the address after the check and before the
-        # write, so the database refuses the write.
-        with mock.patch.object(EmailAddress.objects, 'create', side_effect=IntegrityError), \
+        # write, so the database refuses the write. The rollback also removes
+        # the other account's row, so nothing below looks for it.
+        other = User.objects.create_user('other', 'other@openred.invalid', 'a-password-1')
+        save = User.save
+
+        def another_sign_in_takes_it_first(user, *args, **kwargs):
+            if kwargs.get('update_fields') == ['email']:
+                EmailAddress.objects.create(user=other, email=NEW_ADDRESS, verified=True)
+            return save(user, *args, **kwargs)
+
+        with mock.patch.object(User, 'save', autospec=True, side_effect=another_sign_in_takes_it_first), \
                 self.assertLogs('users.ibercivis_account_email', 'WARNING') as logged:
             me = self.sign_in_with(email=NEW_ADDRESS)
 
