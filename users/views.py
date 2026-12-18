@@ -1,3 +1,6 @@
+from allauth.account import app_settings as allauth_account_settings
+from dj_rest_auth.app_settings import api_settings
+from dj_rest_auth.registration.views import RegisterView as DjRegisterView
 from django.contrib.auth.models import User
 from django.db import transaction
 from rest_framework import viewsets, permissions, status
@@ -5,6 +8,21 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.db.models import Count, Max, Min
 from .serializers import UserSerializer
+
+
+class RegisterView(DjRegisterView):
+    """dj-rest-auth's registration, answering with the token it created.
+
+    Its own answers with `user.auth_token`, DRF's one token per user, which a
+    `SignInToken` is not.
+    """
+
+    def get_response_data(self, user):
+        if allauth_account_settings.EMAIL_VERIFICATION == allauth_account_settings.EmailVerificationMethod.MANDATORY:
+            return super().get_response_data(user)
+        # The account was created by this request, so this is the only token it has.
+        token = user.sign_in_tokens.first()
+        return api_settings.TOKEN_SERIALIZER(token, context=self.get_serializer_context()).data
 
 
 class UserViewSet(viewsets.ModelViewSet):

@@ -24,12 +24,12 @@ from django.test import TestCase, override_settings
 from django.urls import URLResolver, get_resolver
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from rest_framework.authtoken.models import Token
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.test import APIClient
 
 from devices.models import Device, DeviceModel
 from users.ibercivis_account_only import CLOSED, CLOSED_UNDER, CODE
+from users.models import SignInToken
 from users.test_ibercivis_account_sign_in import (
     IBERCIVIS_ACCOUNT, SAYS, SIGN_IN, WHO_AM_I, SignInCase,
 )
@@ -97,10 +97,10 @@ class SigningInWithAPassword(AWayIn, TestCase):
 
     def assert_it_worked(self, response):
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.person)
+        self.assertEqual(SignInToken.objects.get(key=response.json()['key']).user, self.person)
 
     def assert_nothing_happened(self):
-        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SignInToken.objects.exists())
 
 
 class Registering(AWayIn, TestCase):
@@ -226,7 +226,7 @@ class ChangingAPassword(AWayIn, TestCase):
         self.person.set_unusable_password()
         self.person.save()
         self.client = APIClient()
-        self.client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=self.person).key}')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {SignInToken.objects.create(user=self.person).key}')
 
     def attempt(self):
         return self.client.post(
@@ -294,10 +294,10 @@ class SigningInWithGoogle(AWayIn, TestCase):
 
     def assert_it_worked(self, response):
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.person)
+        self.assertEqual(SignInToken.objects.get(key=response.json()['key']).user, self.person)
 
     def assert_nothing_happened(self):
-        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SignInToken.objects.exists())
         self.assertEqual(len(self.google.calls), 0)
 
 
@@ -539,7 +539,7 @@ class EndingEverySignIn(SignInCase):
         with self.assertRaises(CommandError):
             self.end_every_sign_in()
 
-        self.assertTrue(Token.objects.filter(key=key).exists())
+        self.assertTrue(SignInToken.objects.filter(key=key).exists())
 
     def test_no_password_is_touched(self):
         before = User.objects.get(pk=self.person.pk).password

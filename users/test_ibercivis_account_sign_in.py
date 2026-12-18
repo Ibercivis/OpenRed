@@ -21,10 +21,10 @@ from allauth.socialaccount.models import SocialAccount
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.contrib.auth.models import User
 from django.test import TestCase, override_settings
-from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from users.models import IbercivisAccountSignOut
+from users.account_link import _cipher
+from users.models import IbercivisAccountSignOut, SignInToken
 
 ISSUER = 'http://ibercivis.test/realms/citsci'
 CLIENT_ID = 'openred'
@@ -98,6 +98,7 @@ def basic_auth(header):
 @override_settings(
     SOCIALACCOUNT_PROVIDERS=IBERCIVIS_ACCOUNT,
     IBERCIVIS_ACCOUNT_REDIRECT_URI=REDIRECT_URI,
+    IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI=MOBILE_REDIRECT_URI,
     IBERCIVIS_ACCOUNT_REDIRECT_URIS=[REDIRECT_URI, MOBILE_REDIRECT_URI],
 )
 class SignInCase(TestCase):
@@ -356,7 +357,7 @@ class TheAccountItCreates(SignInCase):
         first = self.sign_in().json()['key']
         second = self.sign_in(an_id_token(email='renamed@openred.invalid')).json()['key']
 
-        self.assertEqual(Token.objects.get(key=first).user, Token.objects.get(key=second).user)
+        self.assertEqual(SignInToken.objects.get(key=first).user, SignInToken.objects.get(key=second).user)
         self.assertEqual(User.objects.count(), 1)
 
 
@@ -404,7 +405,7 @@ class AnAddressAlreadyInUse(SignInCase):
             {'email': SAYS['email'], 'password': 'the-password-they-had'}, format='json',
         )
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
+        self.assertEqual(SignInToken.objects.get(key=response.json()['key']).user, self.veteran)
 
 
 LINK = '/dj-rest-auth/ibercivis/link/'
@@ -437,7 +438,7 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertEqual(offer['email'], SAYS['email'])
         self.assertTrue(offer['link_ticket'])
         self.assertNotIn('key', offer)
-        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SignInToken.objects.exists())
         self.assertFalse(SocialAccount.objects.exists())
         self.assertEqual(list(User.objects.values_list('username', flat=True)), ['veteran'])
 
@@ -450,7 +451,7 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         response = self.accept(self.offer())
 
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
+        self.assertEqual(SignInToken.objects.get(key=response.json()['key']).user, self.veteran)
         me = self.me(response.json()['key'])
         self.assertEqual(me['email'], SAYS['email'])
         self.assertEqual(me['ibercivis_account_id'], IBERCIVIS_ACCOUNT_ID)
@@ -470,12 +471,12 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         response = self.sign_in()
 
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(Token.objects.get(key=response.json()['key']).user, self.veteran)
+        self.assertEqual(SignInToken.objects.get(key=response.json()['key']).user, self.veteran)
 
     def assert_refused(self, response):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertNotIn('key', response.json())
-        self.assertFalse(Token.objects.exists())
+        self.assertFalse(SignInToken.objects.exists())
         self.assertFalse(SocialAccount.objects.exists())
 
     def test_an_address_two_accounts_hold_in_different_letter_case_is_refused(self):
@@ -576,7 +577,7 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertEqual(self.accept(offer).status_code, 200)
         self.assertEqual(self.accept(offer).status_code, 400)
         self.assertEqual(SocialAccount.objects.count(), 1)
-        self.assertEqual(Token.objects.count(), 1)
+        self.assertEqual(SignInToken.objects.count(), 1)
 
     def test_an_ibercivis_account_links_one_account_only(self):
         other = User.objects.create_user('other', 'other@openred.invalid', 'another-password')
@@ -603,6 +604,31 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(IbercivisAccountSignOut.objects.exists())
 
+    def test_on_the_web_accepting_signs_in_with_a_browser_token(self):
+        key = self.accept(self.offer(redirect_uri=REDIRECT_URI)).json()['key']
+
+        self.assertEqual(SignInToken.objects.get(key=key).client, SignInToken.Client.BROWSER)
+
+    def test_from_the_mobile_app_accepting_signs_in_with_a_phone_token(self):
+        # The app posts only the ticket and the wording's version, with no callback, so the
+        # ticket is what remembers where the sign-in began.
+        key = self.accept(self.offer(redirect_uri=MOBILE_REDIRECT_URI)).json()['key']
+
+        self.assertEqual(SignInToken.objects.get(key=key).client, SignInToken.Client.PHONE)
+
+    def test_an_offer_made_before_tickets_recorded_the_client_keeps_the_web_sign_out(self):
+        # A web offer in flight at the deploy: its ticket has no client, so the request decides.
+        offer = self.offer(redirect_uri=REDIRECT_URI)
+        pending = json.loads(_cipher().decrypt(offer['link_ticket'].encode()))
+        del pending['client']
+        offer['link_ticket'] = _cipher().encrypt(json.dumps(pending).encode()).decode()
+
+        key = self.accept(offer).json()['key']
+
+        self.assertEqual(SignInToken.objects.get(key=key).client, SignInToken.Client.BROWSER)
+        sign_out = IbercivisAccountSignOut.objects.get(token_id=key)
+        self.assertTrue(sign_out.url.startswith(END_SESSION_ENDPOINT))
+
 
 class WhoAmI(SignInCase):
     """`/dj-rest-auth/user/` names the Ibercivis account a user signs in with, if any.
@@ -619,4 +645,4 @@ class WhoAmI(SignInCase):
     def test_an_account_with_only_a_password_shows_none(self):
         user = User.objects.create_user('veteran', 'veteran@openred.invalid', 'a-password')
 
-        self.assertIsNone(self.me(Token.objects.create(user=user).key)['ibercivis_account_id'])
+        self.assertIsNone(self.me(SignInToken.objects.create(user=user).key)['ibercivis_account_id'])

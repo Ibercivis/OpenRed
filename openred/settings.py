@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 from decouple import config, Csv
 import os
@@ -92,6 +93,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'users.session_lifetime.SessionLifetimeMiddleware',
     'users.ibercivis_account_only.IbercivisAccountOnlyMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -222,6 +224,18 @@ AWS_SES_CONFIGURATION_SET = config('AWS_SES_CONFIGURATION_SET', default=None)  #
 DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@ibercivis.es')
 SERVER_EMAIL = config('SERVER_EMAIL', default='noreply@ibercivis.es')
 
+# A browser's sign-in token ends this long after the sign-in, used or not. It is
+# the longest session the Ibercivis sign-in service allows (its realm's
+# ssoSessionMaxLifespan, Keycloak's default of 36000 seconds), so signing in
+# here never outlasts signing in there. users/authentication.py holds the rule.
+SIGN_IN_TOKEN_BROWSER_LIFETIME = timedelta(hours=10)
+# A phone's token ends after this long without use: a phone is its owner's own, not a shared computer.
+SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME = timedelta(days=30)
+
+# A Django session lasts no longer than a browser's token, so a cookie nobody uses
+# expires as well. users/session_lifetime.py holds the limit for a session in use.
+SESSION_COOKIE_AGE = int(SIGN_IN_TOKEN_BROWSER_LIFETIME.total_seconds())
+
 # Configuración de dj-rest-auth
 REST_AUTH = {
     'REGISTER_SERIALIZER': 'users.serializers.CustomRegisterSerializer',
@@ -229,7 +243,9 @@ REST_AUTH = {
     'USER_DETAILS_SERIALIZER': 'users.serializers.UserSerializer',
     'SESSION_LOGIN': False,  # Para API pura sin cookies de sesión
     'USE_JWT': False,  # Usar tokens en lugar de JWT
-    'TOKEN_MODEL': 'rest_framework.authtoken.models.Token',
+    # A token per sign-in: see users/models.py.
+    'TOKEN_MODEL': 'users.models.SignInToken',
+    'TOKEN_CREATOR': 'users.authentication.create_sign_in_token',
 }
 
 # Configuración para password reset
@@ -249,7 +265,7 @@ ENABLE_SESSION_AUTH = config('ENABLE_SESSION_AUTH', default=True, cast=bool)
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        'users.authentication.SignInTokenAuthentication',
     ] + (
         ['rest_framework.authentication.SessionAuthentication']  # Para el browsable API
         if ENABLE_SESSION_AUTH else []
@@ -585,7 +601,6 @@ RQ_SHOW_ADMIN_LINK = True  # Show RQ link in admin
 
 # Scheduled jobs configuration
 # To activate: python manage.py rqscheduler (in separate terminal)
-from datetime import timedelta
 
 # GHS-SMOD Degree of Urbanisation raster (see measures/urban_class.py).
 # Download with: python manage.py urban_class fetch

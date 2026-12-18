@@ -36,8 +36,8 @@ neither does on its own, and nothing more:
   service ends it without asking only when shown an ID token, and the browser
   never holds one. So the sign-in keeps the address to visit, ID token
   included, against the API token it answers with, and the sign-out with that
-  token answers with the address. A person has one API token here, so what is
-  kept is the address of their latest Ibercivis sign-in on the web.
+  token answers with the address. Each sign-in has an API token of its own, so
+  each web sign-in keeps the address with its own ID token.
 * an arrival at an address an account here already holds is either refused or,
   with `IBERCIVIS_ACCOUNT_ONLY` on, offered the link to that account.
   dj-rest-auth refuses it outright, so the decision is taken here, before allauth
@@ -62,7 +62,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from users.account_link import ADDRESS_IN_USE, AcceptLinkSerializer, LinkOffered, account_to_link
-from users.models import IbercivisAccountSignOut
+from users.models import IbercivisAccountSignOut, SignInToken
 
 
 # Every refusal below answers the same way whatever caused it, which leaves an
@@ -184,10 +184,12 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             claims = login.account.extra_data
             user = account_to_link(claims)
             if user:
-                # Kept in the offer only for the web app, as
+                # The offer remembers which client this is, because the answer to it names no
+                # callback. The sign-out is kept in it only for the web app, as
                 # `IbercivisAccountLoginView.login` keeps it.
-                web = self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
-                raise LinkOffered(user, claims, self.sign_out_url if web else None)
+                client = self.context['view'].sign_in_client
+                web = client == SignInToken.Client.BROWSER
+                raise LinkOffered(user, claims, self.sign_out_url if web else None, client)
         return login
 
     def validate_redirect_uri(self, redirect_uri):
@@ -232,6 +234,15 @@ class IbercivisAccountLoginView(SocialLoginView):
         return self.request.data.get('redirect_uri') or settings.IBERCIVIS_ACCOUNT_REDIRECT_URI
 
     @property
+    def sign_in_client(self):
+        # Read by `create_sign_in_token`. The callback says which client this is, whatever the
+        # request's headers say: the mobile app's callback is a phone's, any other a browser's.
+        mobile = settings.IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI
+        if mobile and self.callback_url == mobile:
+            return SignInToken.Client.PHONE
+        return SignInToken.Client.BROWSER
+
+    @property
     def client_class(self):
         # Read when the serializer redeems the code, after its fields have been validated.
         return functools.partial(
@@ -240,13 +251,10 @@ class IbercivisAccountLoginView(SocialLoginView):
 
     def login(self):
         super().login()
-        # The web app's sign-in only: the mobile app does not sign out at the
-        # service, and storing its ID token on the shared token would overwrite
-        # an active web sign-in's.
-        if self.callback_url == settings.IBERCIVIS_ACCOUNT_REDIRECT_URI and self.serializer.sign_out_url:
-            IbercivisAccountSignOut.objects.update_or_create(
-                token=self.token, defaults={'url': self.serializer.sign_out_url},
-            )
+        # The web app's sign-in only: the mobile app does not sign out at the service. The token
+        # says which client it went to, as `create_sign_in_token` decided it.
+        if self.token.client == SignInToken.Client.BROWSER and self.serializer.sign_out_url:
+            IbercivisAccountSignOut.objects.create(token=self.token, url=self.serializer.sign_out_url)
 
     def post(self, request, *args, **kwargs):
         try:
@@ -267,6 +275,11 @@ class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
     """
     serializer_class = AcceptLinkSerializer
 
+    @property
+    def sign_in_client(self):
+        # The client the offer was made to, which the answer does not name.
+        return self.serializer.client
+
     def post(self, request, *args, **kwargs):
         try:
             with transaction.atomic():
@@ -277,7 +290,12 @@ class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
 
 
 class IbercivisAccountLogoutView(LogoutView):
-    """The sign-out, which also says where to end the Ibercivis session.
+    """The sign-out, which deletes the token the request came with and no other,
+    and also says where to end the Ibercivis session.
+
+    dj-rest-auth's own sign-out deletes `request.user.auth_token`, DRF's one
+    token per user, and passes over its absence without a word. So on its own
+    it would delete no `SignInToken` at all, and this one deletes `request.auth`.
 
     When the token was the answer to a sign-in with an Ibercivis account, the
     answer carries `ibercivis_sign_out_url`. The token is deleted first, as it
@@ -289,6 +307,8 @@ class IbercivisAccountLogoutView(LogoutView):
     def logout(self, request):
         sign_out = IbercivisAccountSignOut.objects.filter(pk=getattr(request.auth, 'key', None)).first()
         response = super().logout(request)
+        if isinstance(request.auth, SignInToken):
+            request.auth.delete()
         if sign_out and response.status_code == 200:
             response.data['ibercivis_sign_out_url'] = sign_out.url
         return response

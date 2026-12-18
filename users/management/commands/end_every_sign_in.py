@@ -21,7 +21,8 @@ from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from rest_framework.authtoken.models import Token
+
+from users.models import SignInToken
 
 
 class Command(BaseCommand):
@@ -35,7 +36,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             # delete() counts what went with each row too, such as a token's
             # sign-out address, so each count is read for its own model.
-            tokens = Token.objects.all().delete()[1].get(Token._meta.label, 0)
+            tokens = SignInToken.objects.all().delete()[1].get(SignInToken._meta.label, 0)
             sessions = Session.objects.all().delete()[1].get(Session._meta.label, 0)
             confirmations = EmailConfirmation.objects.all().delete()[1].get(
                 EmailConfirmation._meta.label, 0,
