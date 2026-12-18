@@ -1,6 +1,9 @@
 """Tests for `users/ibercivis_account_email.py` and the routes it lists."""
+from unittest import mock
+
 from allauth.account.models import EmailAddress
 from django.contrib.auth.models import User
+from django.db import IntegrityError
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -235,6 +238,19 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
         # Neither address goes into the log.
         self.assertNotIn(NEW_ADDRESS.split('@')[0], line.lower())
         self.assertNotIn(SAYS['email'].split('@')[0], line)
+
+    def test_an_address_another_sign_in_takes_at_the_same_moment_changes_nothing_and_is_logged(self):
+        # Another account takes the address after the check and before the
+        # write, so the database refuses the write.
+        with mock.patch.object(EmailAddress.objects, 'create', side_effect=IntegrityError), \
+                self.assertLogs('users.ibercivis_account_email', 'WARNING') as logged:
+            me = self.sign_in_with(email=NEW_ADDRESS)
+
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
+        [line] = logged.output
+        self.assertIn(str(self.person.pk), line)
+        self.assertNotIn(NEW_ADDRESS.split('@')[0], line.lower())
 
     def test_an_address_another_account_holds_only_in_allauths_table_changes_nothing(self):
         other = User.objects.create_user('other', 'other@openred.invalid', 'a-password-1')

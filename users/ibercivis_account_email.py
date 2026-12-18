@@ -26,7 +26,7 @@ import logging
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from rest_framework.exceptions import PermissionDenied
 
 from users.ibercivis_account_only import CODE
@@ -68,6 +68,9 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
     the log says so. Otherwise a confirmed address would give way to one that
     nobody confirmed, and the link check reads that confirmation.
 
+    If another account takes the address during the sign-in, the database
+    refuses the write, nothing changes, and the log says so.
+
     The address row is replaced, so the old address is free for somebody else.
     """
     account = sociallogin.account
@@ -93,8 +96,16 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
             'so account %s keeps its own address', user.pk,
         )
         return
-    with transaction.atomic():
-        user.email = email
-        user.save(update_fields=['email'])
-        EmailAddress.objects.filter(user=user).delete()
-        EmailAddress.objects.create(user=user, email=email.lower(), primary=True, verified=True)
+    try:
+        with transaction.atomic():
+            user.email = email
+            user.save(update_fields=['email'])
+            EmailAddress.objects.filter(user=user).delete()
+            EmailAddress.objects.create(user=user, email=email.lower(), primary=True, verified=True)
+    except IntegrityError:
+        # Another account took the address after the check above.
+        user.refresh_from_db(fields=['email'])
+        logger.warning(
+            'Ibercivis sign-in: another account took the address of this Ibercivis account '
+            'during the sign-in, so account %s keeps its own address', user.pk,
+        )
