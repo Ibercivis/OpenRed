@@ -88,14 +88,16 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
             'so account %s keeps its own address', user.pk,
         )
         return
-    held = (
-        get_user_model().objects.filter(email__iexact=email).exclude(pk=user.pk).exists()
-        or EmailAddress.objects.filter(email__iexact=email).exclude(user=user).exists()
+    holder = (
+        get_user_model().objects.filter(email__iexact=email).exclude(pk=user.pk)
+        .values_list('pk', flat=True).first()
+        or EmailAddress.objects.filter(email__iexact=email).exclude(user=user)
+        .values_list('user_id', flat=True).first()
     )
-    if held:
+    if holder:
         logger.warning(
-            'Ibercivis sign-in: another account holds the address of this Ibercivis account, '
-            'so account %s keeps its own address', user.pk,
+            'Ibercivis sign-in: account %s already has the address of this Ibercivis account, '
+            'so account %s keeps its own address', holder, user.pk,
         )
         return
     try:

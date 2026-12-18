@@ -233,7 +233,7 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
         self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
 
     def test_an_address_another_account_holds_changes_nothing_and_is_logged(self):
-        User.objects.create_user('other', NEW_ADDRESS.upper(), 'a-password-1')
+        other = User.objects.create_user('other', NEW_ADDRESS.upper(), 'a-password-1')
 
         with self.assertLogs('users.ibercivis_account_email', 'WARNING') as logged:
             me = self.sign_in_with(email=NEW_ADDRESS)
@@ -242,6 +242,7 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
         self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
         [line] = logged.output
         self.assertIn(str(self.person.pk), line)
+        self.assertIn(f'account {other.pk} ', line)
         # Neither address goes into the log.
         self.assertNotIn(NEW_ADDRESS.split('@')[0], line.lower())
         self.assertNotIn(SAYS['email'].split('@')[0], line)
