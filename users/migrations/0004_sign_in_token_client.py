@@ -16,11 +16,15 @@ def existing_tokens_are_phones(apps, schema_editor):
 
 
 def delete_expired_tokens(apps, schema_editor):
-    """Going back, the newest token of each user becomes a DRF `Token`, which
-    never expires: an expired one is deleted first, so it stays refused.
+    """Delete the expired tokens when this migration is reversed.
 
-    The lifetimes are SIGN_IN_TOKEN_BROWSER_LIFETIME and
-    SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME as this migration was written.
+    The code before this migration checks no lifetime. If the reversal stops at
+    0003, that code accepts every `SignInToken`. If it also reverses 0003, that
+    migration turns the newest token of each user into a DRF `Token`, and a DRF
+    `Token` never expires. A token deleted here cannot work again.
+
+    The two lifetimes are SIGN_IN_TOKEN_BROWSER_LIFETIME and
+    SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME on the date this migration was written.
     """
     now = timezone.now()
     apps.get_model('users', 'SignInToken').objects.filter(

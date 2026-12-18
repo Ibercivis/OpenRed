@@ -1,7 +1,8 @@
 """The migration that records which client a token went to signs no phone out:
 every existing token becomes a phone's, last used when the migration ran. The
-migration says why. Going back, it deletes the expired tokens, so that none
-becomes a DRF token that never expires.
+migration says why. When the migration is reversed, it deletes the expired
+tokens. The code before this migration checks no lifetime, so an expired token
+would work again, for ever.
 """
 from datetime import timedelta
 
