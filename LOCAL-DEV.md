@@ -406,6 +406,13 @@ The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
 button. The Flutter client shows the `detail` the API refuses its password and Google sign-ins with,
 and "Registration failed" on its sign-up screen.
 
+**With it on, the email address changes only in the Ibercivis account.** The API refuses a new
+`email` at `/dj-rest-auth/user/` and `/api/users/<id>/` with the same 403, and the admin shows the
+address read-only. At each Ibercivis sign-in, the account takes the address of its Ibercivis account,
+unless the ID token does not say that address is confirmed, or another account here holds it. The
+React app's profile page shows the address, with a link to the Ibercivis account's own page: the
+sign-in options name it in `ibercivis_account_url`. `users/ibercivis_account_email.py` gives the reason.
+
 **Ending every sign-in already issued** is a separate step, run once the setting is on:
 `manage.py end_every_sign_in`. Its docstring says what it deletes and what it leaves.
 

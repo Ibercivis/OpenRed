@@ -95,9 +95,12 @@ class SignInOptionsView(APIView):
     """
     GET /dj-rest-auth/sign-in-options/
 
-    Response: `{"ibercivis_account_only": true}` while the setting is on. The
-    React app reads it to decide whether to show the password form, the
-    password reset pages and the Google button.
+    Response: `{"ibercivis_account_only": true, "ibercivis_account_url": ...}`.
+    The first is true while the setting is on. The React app reads it to decide
+    whether to show the password form, the password reset pages and the Google
+    button. The second is the page of the Ibercivis account, where a person
+    changes their email address while the setting is on, or null where no
+    Ibercivis account is configured.
     """
     permission_classes = [AllowAny]
     # A client signed in before the tokens were revoked still sends its token,
@@ -105,4 +108,13 @@ class SignInOptionsView(APIView):
     authentication_classes = []
 
     def get(self, request):
-        return Response({'ibercivis_account_only': settings.IBERCIVIS_ACCOUNT_ONLY})
+        return Response({
+            'ibercivis_account_only': settings.IBERCIVIS_ACCOUNT_ONLY,
+            'ibercivis_account_url': ibercivis_account_url(),
+        })
+
+
+def ibercivis_account_url():
+    """The Ibercivis service's page for the account, or None without an issuer."""
+    issuer = settings.IBERCIVIS_ACCOUNT_ISSUER
+    return issuer.rstrip('/') + '/account' if issuer else None

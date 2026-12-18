@@ -1,3 +1,6 @@
+from allauth.account.admin import EmailAddressAdmin
+from allauth.account.models import EmailAddress
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
@@ -32,9 +35,44 @@ class SignInTokenInline(admin.TabularInline):
         return False
 
 
-admin.site.unregister(User)
+class UserAdminWithIbercivisAccountOnly(UserAdmin):
+    """Django's own user admin, with each person's sign-ins. While
+    IBERCIVIS_ACCOUNT_ONLY is on, the address is read-only:
+    users/ibercivis_account_email.py says why."""
 
-
-@admin.register(User)
-class UserWithSignInsAdmin(UserAdmin):
     inlines = [*UserAdmin.inlines, SignInTokenInline]
+
+    def get_readonly_fields(self, request, obj=None):
+        fields = super().get_readonly_fields(request, obj)
+        if settings.IBERCIVIS_ACCOUNT_ONLY:
+            return (*fields, 'email')
+        return fields
+
+
+class EmailAddressAdminWithIbercivisAccountOnly(EmailAddressAdmin):
+    """allauth's admin for address rows, which staff can only read while
+    IBERCIVIS_ACCOUNT_ONLY is on.
+
+    Deleting stays open, because deleting an account deletes its rows. The
+    action that marks an address confirmed is gone: whether an address is
+    confirmed decides whether an account can be linked
+    (users/account_link.py), so it stays as it is while the setting is on.
+    """
+
+    def has_add_permission(self, request):
+        return not settings.IBERCIVIS_ACCOUNT_ONLY and super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        return not settings.IBERCIVIS_ACCOUNT_ONLY and super().has_change_permission(request, obj)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if settings.IBERCIVIS_ACCOUNT_ONLY:
+            actions.pop('make_verified', None)
+        return actions
+
+
+admin.site.unregister(User)
+admin.site.register(User, UserAdminWithIbercivisAccountOnly)
+admin.site.unregister(EmailAddress)
+admin.site.register(EmailAddress, EmailAddressAdminWithIbercivisAccountOnly)
