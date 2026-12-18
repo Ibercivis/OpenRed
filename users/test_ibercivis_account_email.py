@@ -225,6 +225,14 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
         self.assertEqual(me['email'], SAYS['email'])
         self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
 
+    def test_the_same_address_gets_its_confirmed_row_back_after_staff_deleted_it(self):
+        EmailAddress.objects.filter(user=self.person).delete()
+
+        me = self.sign_in_with(email=SAYS['email'])
+
+        self.assertEqual(me['email'], SAYS['email'])
+        self.assertEqual(self.addresses(), [(SAYS['email'], True, True)])
+
     def test_an_address_another_account_holds_changes_nothing_and_is_logged(self):
         User.objects.create_user('other', NEW_ADDRESS.upper(), 'a-password-1')
 

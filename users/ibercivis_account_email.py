@@ -58,9 +58,10 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
     token. The sign-in that creates the account sets the address itself.
 
     Addresses are compared without regard to letter case, as everywhere in
-    OpenRed. The same address in other letter case changes nothing. If another
-    account here holds the address, in `auth_user` or in allauth's
-    `account_emailaddress`, nothing changes either. The log says which account
+    OpenRed. The same address in other letter case changes nothing, while its
+    confirmed row is there. If staff deleted that row in the admin, the sign-in
+    writes it again. If another account here holds the address, in `auth_user`
+    or in allauth's `account_emailaddress`, nothing changes either. The log says which account
     kept its address, so somebody can decide which account the address belongs
     to. It names no address.
 
@@ -78,7 +79,8 @@ def copy_the_address(sender, request, sociallogin, **kwargs):
         return
     user = account.user
     email = account.extra_data['email']
-    if email.lower() == user.email.lower():
+    if (email.lower() == user.email.lower()
+            and EmailAddress.objects.filter(user=user, email__iexact=email, verified=True).exists()):
         return
     if account.extra_data.get('email_verified') is not True:
         logger.warning(
