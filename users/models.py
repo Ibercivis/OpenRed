@@ -35,7 +35,8 @@ class SignInToken(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return self.key
+        # Not the key: the admin prints this on the person's page and in its log.
+        return f'{self.get_client_display()} sign-in of {self.user}'
 
 
 class IbercivisAccountSignOut(models.Model):
