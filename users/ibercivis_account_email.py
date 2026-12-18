@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 MESSAGE = (
     'El correo electrónico de tu cuenta de OpenRed se cambia en tu cuenta Ibercivis. '
-    'OpenRed lo copia la próxima vez que inicias sesión.'
+    'OpenRed lo copia la próxima vez que inicies sesión.'
 )
 
 
