@@ -1,0 +1,45 @@
+# Signing in with an Ibercivis account, against a sign-in service running on
+# this machine. Laid over compose.yaml, after it:
+#
+#   IBERCIVIS_SIGN_IN_CA=/path/to/the/authority \
+#     docker compose -f compose.yaml -f compose.ibercivis.yaml up -d --build
+#
+# IBERCIVIS_SIGN_IN_CA is the folder holding the service's certificate
+# authority as `bundle.crt`, after the public authorities. LOCAL-DEV.md,
+# "Signing in with an Ibercivis account", says where it comes from.
+#
+# IBERCIVIS_ACCOUNT_ONLY is off unless it is set to True when the stack starts.
+#
+# Every other value here is a development constant, as in compose.yaml.
+
+x-ibercivis-account: &ibercivis-account
+  IBERCIVIS_ACCOUNT_ISSUER: https://broker.localtest.me:8443/realms/citsci
+  IBERCIVIS_ACCOUNT_CLIENT_ID: openred
+  IBERCIVIS_ACCOUNT_CLIENT_SECRET: openred-development-secret
+  IBERCIVIS_ACCOUNT_REDIRECT_URI: http://localhost:3010/auth/ibercivis/callback
+  IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI: es.ibercivis.openred:/oauth2redirect
+  IBERCIVIS_ACCOUNT_ONLY: ${IBERCIVIS_ACCOUNT_ONLY:-False}
+  SSL_CERT_FILE: /ibercivis-sign-in-ca/bundle.crt
+  REQUESTS_CA_BUNDLE: /ibercivis-sign-in-ca/bundle.crt
+
+x-ibercivis-sign-in: &ibercivis-sign-in
+  environment: *ibercivis-account
+  volumes:
+    - type: bind
+      source: ${IBERCIVIS_SIGN_IN_CA:?the folder holding the sign-in service's bundle.crt}
+      target: /ibercivis-sign-in-ca
+      read_only: true
+      # A folder that is not there yet is refused rather than made empty.
+      bind:
+        create_host_path: false
+  # broker.localtest.me resolves to the loopback address, which inside a
+  # container is the container itself. The service listens on this machine.
+  extra_hosts:
+    - "broker.localtest.me:host-gateway"
+
+services:
+  api: *ibercivis-sign-in
+  worker-tracks: *ibercivis-sign-in
+  worker-weather: *ibercivis-sign-in
+  worker-emails: *ibercivis-sign-in
+  scheduler: *ibercivis-sign-in

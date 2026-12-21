@@ -462,8 +462,32 @@ anything, so a Google sign-in by somebody with no given name is named from its a
 
 Nothing here depends on the username: sign-in is by address, `/admin/` is for staff, and only `UserSerializer` serves it, to the account asking for its own profile.
 
-`compose.yaml` here sets none of the five variables: started on its own, this API has no service to
-reach. The stack in `Ibercivis/citsci-federation` that runs it next to the service sets all five.
+### Trying it on this machine
+
+`compose.yaml` sets none of these variables, so started on its own, this API has no service to
+reach. `compose.ibercivis.yaml` sets them, laid over it. The service runs from
+[`Ibercivis/citsci-federation`](https://github.com/Ibercivis/citsci-federation): `pnpm broker:up`
+there starts it at <https://broker.localtest.me:8443/realms/citsci>. That repository also declares
+OpenRed's registration at the service, so the client id, the secret and the two callbacks in
+`compose.ibercivis.yaml` come from there.
+
+```sh
+IBERCIVIS_SIGN_IN_CA=/path/to/citsci-federation/proxy/data/ca \
+  docker compose -f compose.yaml -f compose.ibercivis.yaml up -d --build
+```
+
+Two things in that file are not obvious:
+
+- **The containers resolve `broker.localtest.me` to this machine.** Public DNS resolves the name to
+  the loopback address, and inside a container that address is the container itself. So
+  `extra_hosts` sends the name to the host, where the service listens.
+- **The containers trust the service's certificate.** The service uses HTTPS with an authority of its
+  own. `IBERCIVIS_SIGN_IN_CA` names the folder that holds it as `bundle.crt`, after the public
+  authorities. That folder exists only once the service has started, so start the service first.
+
+Add `IBERCIVIS_ACCOUNT_ONLY=True` before the command to start the stack with every other way in
+closed. Then start the React app with the two variables its `LOCAL-DEV.md` names, and sign in at
+<http://localhost:3010/login>.
 
 ## The React app
 
