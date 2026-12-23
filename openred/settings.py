@@ -39,6 +39,9 @@ ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv(
 # Frontend URL configuration
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 
+# This API's own address, for the link `manage.py admin_sign_in_link` prints.
+API_PUBLIC_URL = config('API_PUBLIC_URL', default='http://localhost:8000').rstrip('/')
+
 SITE_ID = 1
 
 APPS_DIRS = True

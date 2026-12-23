@@ -59,6 +59,7 @@ python -c 'from django.core.management.utils import get_random_secret_key; print
 |----------|-----------|------------|
 | `DEBUG` | `True` | `False` |
 | `FRONTEND_URL` | `http://localhost:3000` | `https://map.open-red.es` |
+| `API_PUBLIC_URL` | `http://localhost:8000` | `https://api.open-red.es` |
 | `EMAIL_BACKEND` | `console.EmailBackend` | `django_ses.SESBackend` |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | `api.open-red.es` |
 | `SECURE_SSL_REDIRECT` | `False` | `True` |
@@ -123,6 +124,7 @@ sudo supervisorctl restart all
 - [ ] Cambiar `SECRET_KEY` por una generada aleatoriamente
 - [ ] Configurar `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`
 - [ ] Verificar `FRONTEND_URL=https://map.open-red.es`
+- [ ] Verificar `API_PUBLIC_URL=https://api.open-red.es`
 - [ ] Verificar `DEBUG=False`
 - [ ] Configurar API keys reales (`OSR_API_KEY`, `MAPBOX_ACCESS_TOKEN`)
 - [ ] Configurar contraseña segura de base de datos

@@ -376,6 +376,61 @@ class StaffAtTheAdmin(TestCase):
         self.assertEqual(self.client.get('/admin/').status_code, 200)
 
 
+class SettingAPasswordInTheAdmin(TestCase):
+    """The admin's form that sets another account's password. It asks for no old
+    password, so an account with none, such as one an Ibercivis account created,
+    could get one that works the moment the setting is off."""
+
+    def setUp(self):
+        self.newcomer = User.objects.create_user('newcomer', 'newcomer@openred.invalid')
+        self.client.force_login(User.objects.create_superuser('staff', 'staff@openred.invalid', PASSWORD))
+
+    def set_a_password(self):
+        return self.client.post(f'/admin/auth/user/{self.newcomer.pk}/password/', {
+            'password1': NEW_PASSWORD, 'password2': NEW_PASSWORD,
+        })
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_with_the_setting_on_staff_set_no_password(self):
+        self.assertEqual(self.set_a_password().status_code, 403)
+
+        self.newcomer.refresh_from_db()
+        self.assertFalse(self.newcomer.has_usable_password())
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_staff_set_one_as_before(self):
+        self.assertEqual(self.set_a_password().status_code, 302)
+
+        self.newcomer.refresh_from_db()
+        self.assertTrue(self.newcomer.check_password(NEW_PASSWORD))
+
+
+class AddingAnAccountInTheAdmin(TestCase):
+    """The admin's form that creates an account sets its password too."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('staff', 'staff@openred.invalid', PASSWORD))
+
+    def add_an_account(self):
+        return self.client.post('/admin/auth/user/add/', {
+            'username': 'newcomer', 'password1': NEW_PASSWORD, 'password2': NEW_PASSWORD,
+            # The form also has the new account's sign-ins, of which there are none.
+            'sign_in_tokens-TOTAL_FORMS': '0', 'sign_in_tokens-INITIAL_FORMS': '0',
+        })
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_with_the_setting_on_staff_add_no_account(self):
+        self.assertEqual(self.add_an_account().status_code, 403)
+
+        self.assertFalse(User.objects.filter(username='newcomer').exists())
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_staff_add_one_as_before(self):
+        self.assertEqual(self.add_an_account().status_code, 302)
+
+        self.assertTrue(User.objects.get(username='newcomer').check_password(NEW_PASSWORD))
+
+
 #: Routes that stay open with the setting on, each with the reason it is not
 #: a way in.
 OPEN_WITH_THE_SETTING_ON = {
@@ -586,11 +641,12 @@ class AnAdminSignInLinkFromTheServer(TestCase):
         self.assertEqual(admin.status_code, 200)
         self.assertEqual(admin.context['user'], self.staff)
 
+    @override_settings(API_PUBLIC_URL='https://api.openred.invalid')
     def test_it_names_this_apis_address(self):
         out = StringIO()
         call_command('admin_sign_in_link', 'staff@openred.invalid', stdout=out)
 
-        self.assertIn('https://example.com/admin/sign-in/', out.getvalue())
+        self.assertIn('https://api.openred.invalid/admin/sign-in/', out.getvalue())
 
     def test_opening_the_link_only_asks(self):
         """A mail client's or a chat's preview signs nobody in, and does not
@@ -641,6 +697,25 @@ class AnAdminSignInLinkFromTheServer(TestCase):
 
         with self.assertRaises(CommandError):
             self.link('volunteer@openred.invalid')
+
+    def test_it_is_not_made_when_two_staff_accounts_have_the_address(self):
+        User.objects.create_user('staff-2', 'Staff@openred.invalid', PASSWORD, is_staff=True)
+
+        with self.assertRaises(CommandError):
+            self.link('staff@openred.invalid')
+
+    def test_it_is_not_made_for_an_inactive_account(self):
+        User.objects.filter(pk=self.staff.pk).update(is_active=False)
+
+        with self.assertRaises(CommandError):
+            self.link()
+
+    def test_a_link_for_an_account_made_inactive_does_nothing(self):
+        link = self.link()
+        User.objects.filter(pk=self.staff.pk).update(is_active=False)
+
+        self.assertEqual(self.follow(link).status_code, 403)
+        self.assertNotIn(SESSION_KEY, self.client.session)
 
     def test_a_link_for_somebody_who_stopped_being_staff_does_nothing(self):
         link = self.link()

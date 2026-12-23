@@ -423,9 +423,13 @@ sign-in options name it in `ibercivis_account_url`. `users/ibercivis_account_ema
 docker compose exec api python manage.py admin_sign_in_link rosa@openred.invalid
 ```
 
-The link is `https://<Site domain>/admin/sign-in/...`, or `http://` for `localhost`, so the Site's
-domain has to be this API's address (`manage.py update_site`). Locally the React app's dev server
-proxies the API, so `/admin/` after a web sign-in proves nothing about production.
+The link is `<API_PUBLIC_URL>/admin/sign-in/...`, so that setting has to be this API's address.
+Locally the React app's dev server proxies the API, so `/admin/` after a web sign-in proves nothing
+about production.
+
+**Staff create no account in the admin, and set no password for another account**, while the setting
+is on: both forms answer 403. A new member of staff signs in once with an Ibercivis account, and
+somebody who can already use the admin marks that account as staff.
 
 ### What this verifies
 
