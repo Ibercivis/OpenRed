@@ -2,10 +2,13 @@ from allauth.account.admin import EmailAddressAdmin
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.admin.utils import display_for_value
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.utils import timezone
 from rest_framework.authtoken.admin import TokenProxy
 
+from users.authentication import expired
 from users.models import SignInToken
 
 # DRF's tokens no longer sign anybody in, so its page would only ever be empty.
@@ -15,18 +18,31 @@ admin.site.unregister(TokenProxy)
 class SignInTokenInline(admin.TabularInline):
     """A person's sign-ins, one per client, on that person's page.
 
-    Deleting one signs that client out, such as a lost phone. A token's key is
-    its primary key, so a page of its own would put the key in its URL, where
-    the server's log and the browser's history keep it. Here the key is only in
-    each row's hidden field, so that a delete names its token, not its row.
+    Deleting one ends the API token of that client, such as a lost phone. It does
+    not end the Django session that a browser can also have. With that session,
+    staff can still use this admin and, with `ENABLE_SESSION_AUTH` on, any person
+    can still use the API as themselves: users/session_lifetime.py.
+
+    A token's key is its primary key, so a page of its own would put the key in
+    its URL, where the server's log and the browser's history keep it. Here the
+    key is only in each row's hidden field, so that a delete names its token,
+    not its row.
     """
 
     model = SignInToken
-    fields = ('client', 'created', 'last_used')
+    fields = ('client', 'created', 'last_use')
     readonly_fields = fields
     extra = 0
     verbose_name = 'sign-in'
     verbose_name_plural = 'sign-ins'
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(expired(timezone.now()))
+
+    @admin.display(description='last used')
+    def last_use(self, token):
+        # A browser's use is not recorded: users/authentication.py.
+        return display_for_value(token.last_used if token.client == SignInToken.Client.PHONE else None, '-')
 
     def has_add_permission(self, request, obj=None):
         return False
