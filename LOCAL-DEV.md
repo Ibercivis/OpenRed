@@ -462,8 +462,57 @@ anything, so a Google sign-in by somebody with no given name is named from its a
 
 Nothing here depends on the username: sign-in is by address, `/admin/` is for staff, and only `UserSerializer` serves it, to the account asking for its own profile.
 
-`compose.yaml` here sets none of the five variables: started on its own, this API has no service to
-reach. The stack in `Ibercivis/citsci-federation` that runs it next to the service sets all five.
+### Trying it on this machine
+
+`compose.yaml` sets none of these variables, so started on its own, this API has no service to
+reach. `compose.ibercivis.yaml` sets them, laid over it. The service runs from
+[`Ibercivis/citsci-federation`](https://github.com/Ibercivis/citsci-federation): `pnpm broker:up`
+there starts it at <https://broker.localtest.me:8443/realms/citsci>. That repository also declares
+OpenRed's registration at the service, so the client id, the secret and the two callbacks in
+`compose.ibercivis.yaml` come from there.
+
+```sh
+IBERCIVIS_SIGN_IN_CA=/path/to/citsci-federation/proxy/data/ca \
+  docker compose -f compose.yaml -f compose.ibercivis.yaml up -d --build
+```
+
+Two things in that file are not obvious:
+
+- **The containers resolve `broker.localtest.me` to this machine.** Public DNS resolves the name to
+  the loopback address, and inside a container that address is the container itself. So
+  `extra_hosts` sends the name to the host, where the service listens.
+- **The containers trust the service's certificate.** The service uses HTTPS with an authority of its
+  own. `IBERCIVIS_SIGN_IN_CA` names the folder that holds it as `bundle.crt`, after the public
+  authorities. That folder exists only once the service has started, so start the service first.
+
+Add `IBERCIVIS_ACCOUNT_ONLY=True` before the command to start the stack with every other way in
+closed. Then start the React app with the two variables its `LOCAL-DEV.md` names, and sign in at
+<http://localhost:3010/login>.
+
+## The Ibercivis sign-in checks
+
+Ibercivis publishes a set of browser checks that every project offering its sign-in passes, from
+[`Ibercivis/citsci-federation`](https://github.com/Ibercivis/citsci-federation). Its ADR-0031 says
+what they are. They sign in through the Ibercivis button and arrive as the same person in another
+application, and they sign out of both. They check that `/login` and the old `/register` address
+offer no registration and send a newcomer to the sign-in service. They also check that the map
+opens without an account, and that the Flutter client's sign-in at the API hands back a token of
+this API and none of the service's tokens.
+
+`.github/workflows/ibercivis-sign-in.yml` runs them on this branch, pinned at one release
+(`conformance-vX.Y.Z`). It checks out the React app's `federation` branch beside this one. The
+published action starts the sign-in service. Then `test/conformance-test/start.sh` brings this
+stack up against it with `compose.ibercivis.yaml`, seeds it and serves the React app on 3010.
+`test/conformance-test/openred.ts` tells the checks where things are on the React app's pages. It
+is the file to change when one of those pages changes. `/profile` shows the Ibercivis account id,
+which is how the checks tell that both applications met the same person.
+
+**They run with `IBERCIVIS_ACCOUNT_ONLY` on.** So the descriptor declares absent the check that an
+existing account still signs in with its password, which holds only with the setting off.
+
+`start.sh` runs in its own compose project and empties that project first, so it never touches the
+database of the local stack. It uses the same ports as the local stack, so one of the two has to
+stop. A failing run uploads the trace and a screenshot of each failing check.
 
 ## The React app
 
