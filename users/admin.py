@@ -5,6 +5,7 @@ from django.contrib import admin
 from django.contrib.admin.utils import display_for_value
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.core.exceptions import PermissionDenied
 from django.utils import timezone
 from rest_framework.authtoken.admin import TokenProxy
 
@@ -54,7 +55,9 @@ class SignInTokenInline(admin.TabularInline):
 class UserAdminWithIbercivisAccountOnly(UserAdmin):
     """Django's own user admin, with each person's sign-ins. While
     IBERCIVIS_ACCOUNT_ONLY is on, the address is read-only:
-    users/ibercivis_account_email.py says why."""
+    users/ibercivis_account_email.py says why. The two forms that set a password
+    are closed: neither asks for an old one, so the password would sign in as
+    soon as the setting is off."""
 
     inlines = [*UserAdmin.inlines, SignInTokenInline]
 
@@ -63,6 +66,14 @@ class UserAdminWithIbercivisAccountOnly(UserAdmin):
         if settings.IBERCIVIS_ACCOUNT_ONLY:
             return (*fields, 'email')
         return fields
+
+    def has_add_permission(self, request):
+        return not settings.IBERCIVIS_ACCOUNT_ONLY and super().has_add_permission(request)
+
+    def user_change_password(self, request, id, form_url=''):
+        if settings.IBERCIVIS_ACCOUNT_ONLY:
+            raise PermissionDenied
+        return super().user_change_password(request, id, form_url)
 
 
 class EmailAddressAdminWithIbercivisAccountOnly(EmailAddressAdmin):

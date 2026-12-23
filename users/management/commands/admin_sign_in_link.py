@@ -3,7 +3,6 @@
 users/admin_sign_in_link.py says why staff need one while IBERCIVIS_ACCOUNT_ONLY is on.
 """
 from django.conf import settings
-from django.contrib.sites.models import Site
 from django.core.management.base import BaseCommand, CommandError
 
 from users.admin_sign_in_link import LIFETIME, link_path, staff_account
@@ -23,9 +22,7 @@ class Command(BaseCommand):
         user = staff_account(who)
         if user is None:
             raise CommandError(f'No single active staff account has {who!r} as its address or username.')
-        domain = Site.objects.get_current().domain
-        scheme = 'http' if domain.split(':')[0] in ('localhost', '127.0.0.1') else 'https'
         self.stdout.write(
-            f'{scheme}://{domain}{link_path(user)}\n'
+            f'{settings.API_PUBLIC_URL}{link_path(user)}\n'
             f'It opens the admin once, as {user.get_username()}, for {LIFETIME // 60} minutes.'
         )

@@ -130,6 +130,9 @@ DEFAULT_FROM_EMAIL=noreply@ibercivis.es
 # Frontend URL (for password reset emails)
 FRONTEND_URL=https://map.open-red.es
 
+# This API's own address (for the links manage.py admin_sign_in_link prints)
+API_PUBLIC_URL=https://api.open-red.es
+
 # APIs
 OSR_API_KEY=your_openweathermap_key
 MAPBOX_ACCESS_TOKEN=your_mapbox_token
