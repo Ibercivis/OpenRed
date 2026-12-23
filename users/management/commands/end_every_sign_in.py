@@ -8,7 +8,8 @@ Deletes, in one transaction:
 - every stored address confirmation link. Confirming an address decides whether an
   account can be linked, so a link mailed before must not be confirmed after.
 - every device's ingest token. The device stops uploading until its owner signs in
-  with an Ibercivis account, generates a new token and puts it on the device.
+  with an Ibercivis account, generates a new token and puts it on the device. Run
+  this while nobody can edit a device: a save in progress can restore the old token.
 
 Password reset links are not stored, so there is nothing to delete; while the
 setting is on, no route accepts one. Passwords, accounts and their Google
