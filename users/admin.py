@@ -5,8 +5,10 @@ from django.contrib import admin
 from django.contrib.admin.utils import display_for_value
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.utils import timezone
 from rest_framework.authtoken.admin import TokenProxy
 
+from users.authentication import expired
 from users.models import SignInToken
 
 # DRF's tokens no longer sign anybody in, so its page would only ever be empty.
@@ -28,6 +30,9 @@ class SignInTokenInline(admin.TabularInline):
     extra = 0
     verbose_name = 'sign-in'
     verbose_name_plural = 'sign-ins'
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(expired(timezone.now()))
 
     @admin.display(description='last used')
     def last_use(self, token):

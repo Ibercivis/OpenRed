@@ -3,12 +3,15 @@ person's page in the admin. No page puts a token's key in a URL, where a log
 or a browser history would keep it.
 """
 import re
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.admin.models import LogEntry
 from django.contrib.admin.utils import display_for_value
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from users.models import SignInToken
 
@@ -55,6 +58,24 @@ class SignInTokensInTheAdmin(TestCase):
         # Only a phone's use is recorded.
         last_uses = re.findall(r'<td class="field-last_use">\s*<p>(.*?)</p>', response.content.decode())
         self.assertCountEqual(last_uses, [display_for_value(self.phone.last_used, '-'), '-'])
+
+    def test_an_expired_sign_in_is_not_listed(self):
+        now = timezone.now()
+        old_browser = SignInToken.objects.create(
+            user=self.person, client=SignInToken.Client.BROWSER,
+            created=now - settings.SIGN_IN_TOKEN_BROWSER_LIFETIME - timedelta(seconds=1),
+        )
+        idle_phone = SignInToken.objects.create(
+            user=self.person, client=SignInToken.Client.PHONE,
+            last_used=now - settings.SIGN_IN_TOKEN_PHONE_IDLE_LIFETIME - timedelta(seconds=1),
+        )
+
+        response = self.client.get(self.page)
+
+        for token in (old_browser, idle_phone):
+            self.assertNotContains(response, token.key)
+        for token in (self.phone, self.browser):
+            self.assertContains(response, token.key)
 
     def test_deleting_a_sign_in_there_signs_out_that_client_only(self):
         self.save_page_deleting(self.client.get(self.page), self.phone)
