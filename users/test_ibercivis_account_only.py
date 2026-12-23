@@ -28,6 +28,8 @@ from rest_framework.permissions import IsAdminUser, IsAuthenticated
 from rest_framework.test import APIClient
 
 from devices.models import Device, DeviceModel
+from measures.models import Station
+from missions.models import Project
 from users.ibercivis_account_only import CLOSED, CLOSED_UNDER, CODE
 from users.models import SignInToken
 from users.test_ibercivis_account_sign_in import (
@@ -54,6 +56,24 @@ def a_person(email='someone@openred.invalid', *, verified=True, **extra):
     )
     EmailAddress.objects.create(user=person, email=email, verified=verified, primary=True)
     return person
+
+
+def a_device_with_a_station(owner):
+    """A device that uploads on its own, with the station its readings go to."""
+    model = DeviceModel.objects.create(name='bGeigie', manufacturer='Safecast', max_radiation_range=1)
+    device = Device.objects.create(device_model=model, serial_number='LOCAL-1', owner=owner)
+    project = Project.objects.create(name='Radiation at home', project_type='radiation')
+    Station.objects.create(
+        device=device, user=owner, project=project, name='Roof', latitude=41.65, longitude=-0.88,
+    )
+    return device
+
+
+def upload_a_reading(token):
+    return APIClient().post(
+        '/api/ingest/radiation/', {'capture_mode': 'static', 'cpm': 30, 'dose_rate': 0.1},
+        format='json', HTTP_X_DEVICE_TOKEN=token,
+    )
 
 
 class AWayIn:
@@ -512,8 +532,8 @@ class TheInventory(TestCase):
 
 
 class EndingEverySignIn(SignInCase):
-    """`manage.py end_every_sign_in`: every API token, session and pending
-    confirmation link issued before it, refused after it."""
+    """`manage.py end_every_sign_in`: every API token, session, pending
+    confirmation link and device ingest token issued before it, refused after it."""
 
     def setUp(self):
         super().setUp()
@@ -586,6 +606,17 @@ class EndingEverySignIn(SignInCase):
         self.assertIn('1 API tokens', out)
         self.assertIn('1 sessions', out)
 
+    def test_it_says_how_many_device_tokens_it_ended(self):
+        device = a_device_with_a_station(self.person)
+        device.issue_ingest_token()
+        Device.objects.create(
+            device_model=device.device_model, serial_number='LOCAL-2', owner=self.person,
+        )
+        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
+            out = self.end_every_sign_in()
+
+        self.assertIn('1 device ingest tokens', out)
+
     def test_it_refuses_to_run_while_the_other_ways_in_are_open(self):
         """Ending every sign-in first would leave a moment in which somebody
         signs in with a password and keeps a token that survives."""
@@ -603,16 +634,41 @@ class EndingEverySignIn(SignInCase):
 
         self.assertEqual(User.objects.get(pk=self.person.pk).password, before)
 
-    def test_a_devices_ingest_token_is_left_as_it_was(self):
-        """Whether these are revoked is not decided yet; LOCAL-DEV.md says so."""
-        model = DeviceModel.objects.create(name='bGeigie', manufacturer='Safecast', max_radiation_range=1)
-        device = Device.objects.create(device_model=model, serial_number='LOCAL-1', owner=self.person)
-        raw = device.issue_ingest_token()
+    def test_a_device_token_issued_before_is_refused_after(self):
+        token = a_device_with_a_station(self.person).issue_ingest_token()
+        self.assertEqual(upload_a_reading(token).status_code, 201)
         with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
             self.end_every_sign_in()
 
-        device.refresh_from_db()
-        self.assertEqual(device.ingest_token_hash, Device.hash_ingest_token(raw))
+            response = upload_a_reading(token)
+
+        self.assertEqual(response.status_code, 403, response.content)
+        self.assertEqual(response.json(), {'detail': 'Token de dispositivo inválido.'})
+
+    def test_a_device_says_it_has_no_token_after(self):
+        device = a_device_with_a_station(self.person)
+        device.issue_ingest_token()
+        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
+            self.end_every_sign_in()
+
+            says = APIClient().get(f'/api/devices/{device.pk}/').json()
+
+        self.assertEqual((says['has_ingest_token'], says['ingest_token_created_at']), (False, None))
+
+    def test_a_device_uploads_again_with_the_new_token_its_owner_generates(self):
+        self.sign_in()
+        device = a_device_with_a_station(User.objects.get(email=SAYS['email']))
+        device.issue_ingest_token()
+        with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
+            self.end_every_sign_in()
+            owner = APIClient()
+            owner.credentials(HTTP_AUTHORIZATION=f"Token {self.sign_in().json()['key']}")
+
+            generated = owner.post(f'/api/devices/{device.pk}/regenerate_token/')
+            self.assertEqual(generated.status_code, 200, generated.content)
+            response = upload_a_reading(generated.json()['ingest_token'])
+
+        self.assertEqual(response.status_code, 201, response.content)
 
 
 @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
