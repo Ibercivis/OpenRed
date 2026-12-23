@@ -17,6 +17,7 @@ What stays open:
 - The admin's single-use links, in `admin_sign_in_link.py`, which is how staff
   reach the admin.
 - A device's ingest token, which is a machine's and not a person's.
+  `manage.py end_every_sign_in` ends every ingest token already issued.
 
 The React app asks `GET /dj-rest-auth/sign-in-options/` which of its forms to show.
 """
