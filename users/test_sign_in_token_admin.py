@@ -5,6 +5,7 @@ or a browser history would keep it.
 import re
 
 from django.contrib.admin.models import LogEntry
+from django.contrib.admin.utils import display_for_value
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
@@ -47,6 +48,13 @@ class SignInTokensInTheAdmin(TestCase):
             # Only in the row's hidden field, so that a delete names its token.
             self.assertContains(response, token.key, count=1)
             self.assertNotContains(response, f'/{token.key}')
+
+    def test_only_a_phone_s_sign_in_shows_when_it_was_last_used(self):
+        response = self.client.get(self.page)
+
+        # Only a phone's use is recorded.
+        last_uses = re.findall(r'<td class="field-last_use">\s*<p>(.*?)</p>', response.content.decode())
+        self.assertCountEqual(last_uses, [display_for_value(self.phone.last_used, '-'), '-'])
 
     def test_deleting_a_sign_in_there_signs_out_that_client_only(self):
         self.save_page_deleting(self.client.get(self.page), self.phone)

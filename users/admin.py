@@ -2,6 +2,7 @@ from allauth.account.admin import EmailAddressAdmin
 from allauth.account.models import EmailAddress
 from django.conf import settings
 from django.contrib import admin
+from django.contrib.admin.utils import display_for_value
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 from rest_framework.authtoken.admin import TokenProxy
@@ -22,11 +23,16 @@ class SignInTokenInline(admin.TabularInline):
     """
 
     model = SignInToken
-    fields = ('client', 'created', 'last_used')
+    fields = ('client', 'created', 'last_use')
     readonly_fields = fields
     extra = 0
     verbose_name = 'sign-in'
     verbose_name_plural = 'sign-ins'
+
+    @admin.display(description='last used')
+    def last_use(self, token):
+        # A browser's use is not recorded: users/authentication.py.
+        return display_for_value(token.last_used if token.client == SignInToken.Client.PHONE else None, '-')
 
     def has_add_permission(self, request, obj=None):
         return False
