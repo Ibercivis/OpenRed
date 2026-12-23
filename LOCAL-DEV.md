@@ -427,9 +427,9 @@ The link is `<API_PUBLIC_URL>/admin/sign-in/...`, so that setting has to be this
 Locally the React app's dev server proxies the API, so `/admin/` after a web sign-in proves nothing
 about production.
 
-**Staff create no account and set no password in the admin** while the setting is on: both forms
-answer 403. A new member of staff signs in once with an Ibercivis account, and somebody who can
-already use the admin marks that account as staff.
+**Staff create no account in the admin, and set no password for another account**, while the setting
+is on: both forms answer 403. A new member of staff signs in once with an Ibercivis account, and
+somebody who can already use the admin marks that account as staff.
 
 ### What this verifies
 
