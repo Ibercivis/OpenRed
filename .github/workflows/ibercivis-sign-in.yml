@@ -3,7 +3,8 @@
 # against this API, the React app and a sign-in service started beside them.
 #
 # On the `federation` branch only. The checks are pinned at one release;
-# LOCAL-DEV.md, "The Ibercivis sign-in checks", says what they check.
+# LOCAL-DEV.md, "The Ibercivis sign-in checks", says what they check. They run
+# twice, with `IBERCIVIS_ACCOUNT_ONLY` off (`open`) and on (`closed`).
 
 name: ibercivis sign-in
 
@@ -18,9 +19,13 @@ permissions:
 
 jobs:
   checks:
-    name: Ibercivis sign-in checks
+    name: Ibercivis sign-in checks (${{ matrix.switch }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        switch: [open, closed]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,10 +52,11 @@ jobs:
       # Starts the sign-in service, then OpenRed with `start.sh`, then the
       # checks, and stops the service whatever happened.
       - id: checks
-        uses: Ibercivis/citsci-federation/conformance@conformance-v0.1.29
+        uses: Ibercivis/citsci-federation/conformance@conformance-v0.2.1
         with:
           descriptor: test/conformance-test/openred.ts
           start: ./test/conformance-test/start.sh
+          switch: ${{ matrix.switch }}
         env:
           OPENRED_REACT: openred-react
 
@@ -66,7 +72,7 @@ jobs:
         if: failure() && steps.checks.outputs.results != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ibercivis-sign-in-checks
+          name: ibercivis-sign-in-checks-${{ matrix.switch }}
           path: ${{ steps.checks.outputs.results }}
           retention-days: 7
           if-no-files-found: ignore
