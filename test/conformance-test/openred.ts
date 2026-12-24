@@ -4,15 +4,40 @@
  * label below is one a person reads on the page, in English, the language the
  * React app picks for a browser that asks for it.
  *
- * `start.sh` starts the API with IBERCIVIS_ACCOUNT_ONLY on, so these are the
- * checks of OpenRed with only the Ibercivis account open.
+ * The checks run twice: with IBERCIVIS_ACCOUNT_ONLY off (`existingAccounts`)
+ * and with it on (`closedState`).
  */
 
 import type { Page } from "playwright";
-import { absent, setting } from "#conformance-suite";
+import { type Trying, type WayIn, absent, setting } from "#conformance-suite";
 
 const base = setting("OPENRED_WEB_BASE_URL", "http://localhost:3010");
 const api = setting("OPENRED_API_BASE_URL", "http://localhost:8020");
+
+// An account `seed_local` makes, with a password and a confirmed address.
+const ada = {
+  email: setting("OPENRED_EXISTING_EMAIL", "ada@openred.invalid"),
+  password: setting("OPENRED_EXISTING_PASSWORD", "devpass12345"),
+  shownAs: setting("OPENRED_EXISTING_SHOWN_AS", "ada@openred.invalid"),
+};
+
+/** A request the React app or the Flutter client sends to the API, and the
+ *  code the API refuses it with while IBERCIVIS_ACCOUNT_ONLY is on. */
+function closedRoute(
+  path: string,
+  body: (trying: Trying) => Record<string, string>,
+): WayIn {
+  return {
+    refusal: /"code":\s*"ibercivis_account_only"/,
+    attempt: (trying) =>
+      fetch(`${api}${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body(trying)),
+        signal: AbortSignal.timeout(5_000),
+      }),
+  };
+}
 
 export default {
   name: "OpenRed",
@@ -22,13 +47,42 @@ export default {
   ibercivisOffer: (page) =>
     page.getByRole("button", { name: "Sign in with your Ibercivis account" }),
   profilePath: "/profile",
-  // `/register` leads to `/login`.
-  registration: { signUpPath: "/register" },
 
-  existingAccounts: absent(
-    "these checks run with IBERCIVIS_ACCOUNT_ONLY on, which refuses a " +
-      "password sign-in",
-  ),
+  existingAccounts: {
+    ...ada,
+    registration: absent(
+      "the React app has no sign-up form: `/register` leads to `/login` " +
+        "whether IBERCIVIS_ACCOUNT_ONLY is on or off",
+    ),
+  },
+
+  closedState: {
+    account: ada,
+    // The React app sends no registration. The Flutter client does.
+    registration: {
+      signUpPath: "/register",
+      ...closedRoute("/dj-rest-auth/registration/", ({ newAddress }) => ({
+        email: newAddress,
+        password1: "a-new-and-long-enough-password",
+        password2: "a-new-and-long-enough-password",
+      })),
+    },
+    passwordSignIn: closedRoute("/dj-rest-auth/login/", ({ account }) => ({
+      email: account.email,
+      password: account.password,
+    })),
+    passwordReset: closedRoute(
+      "/dj-rest-auth/password/reset/",
+      ({ account }) => ({ email: account.email }),
+    ),
+    // No real Google token can be made here, so the API refuses this one with
+    // the setting off too, but without the code.
+    ownProviders: {
+      Google: closedRoute("/dj-rest-auth/google/", () => ({
+        access_token: "not-a-google-token",
+      })),
+    },
+  },
 
   anonymousUse: {
     async use(page) {
@@ -96,14 +150,20 @@ export default {
   },
 
   async arrive(page) {
-    // The callback page signs the person in and goes to the map.
-    await page.waitForURL((url) => url.pathname === "/");
+    // The callback page signs the person in and goes to the map. With
+    // IBERCIVIS_ACCOUNT_ONLY on, it first offers to link an account that
+    // already has the person's address.
+    const atTheMap = (url: URL) => url.pathname === "/";
+    const link = page.getByRole("button", { name: "Link my account" });
+    await Promise.race([link.waitFor(), page.waitForURL(atTheMap)]);
+    if (await link.isVisible()) {
+      await link.click();
+      await page.waitForURL(atTheMap);
+    }
   },
 
   async personIdentifier(page) {
-    // Through the menu, as a person goes there. Loading /profile itself sends
-    // a signed-in person to the map: the app sends the page to /login before
-    // it has read the stored sign-in, and /login sends them on to /.
+    // Through the menu, as a person goes there.
     await openAccountMenu(page);
     await page.getByRole("menuitem", { name: "My Profile" }).click();
     await page.waitForURL((url) => url.pathname === "/profile");

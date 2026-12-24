@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Starts OpenRed for the Ibercivis sign-in checks: this API signing in through
-# a sign-in service already running on this machine, with only the Ibercivis
-# account open, seeded, and the React app on 3010, the address the service's
-# registration for OpenRed accepts. Returns once both answer.
+# a sign-in service already running on this machine, seeded, and the React app
+# on 3010, the address the service's registration for OpenRed accepts. Returns
+# once both answer.
 #
-# The checks hand in CONFORMANCE_CA, which compose.ibercivis.yaml reads as
+# The checks hand in CONFORMANCE_SWITCH: `closed` starts the API with
+# IBERCIVIS_ACCOUNT_ONLY on, `open` with it off.
+#
+# They also hand in CONFORMANCE_CA, which compose.ibercivis.yaml reads as
 # IBERCIVIS_SIGN_IN_CA. It has to exist before the API starts.
 #
 # OPENRED_REACT names the checkout of Ibercivis/openred-react, with its
@@ -13,7 +16,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 export IBERCIVIS_SIGN_IN_CA=${CONFORMANCE_CA:?name the folder holding bundle.crt, the certificate authority of the sign-in service}
-export IBERCIVIS_ACCOUNT_ONLY=True
+case ${CONFORMANCE_SWITCH:?give open or closed} in
+  open) export IBERCIVIS_ACCOUNT_ONLY=False expected=false ;;
+  closed) export IBERCIVIS_ACCOUNT_ONLY=True expected=true ;;
+  *)
+    echo "CONFORMANCE_SWITCH is '$CONFORMANCE_SWITCH': give open or closed." >&2
+    exit 1
+    ;;
+esac
 web=$(cd "${OPENRED_REACT:-../openred-react}" && pwd)
 
 if (: </dev/tcp/localhost/3010) 2>/dev/null; then
@@ -39,8 +49,8 @@ for _ in $(seq 1 120); do
   curl -sf -o /dev/null "$options" && break
   sleep 1
 done
-if ! curl -sf "$options" | grep -q '"ibercivis_account_only": *true'; then
-  echo "The API at 8020 does not answer that only the Ibercivis account is open." >&2
+if ! curl -sf "$options" | grep -q "\"ibercivis_account_only\": *$expected"; then
+  echo "The API at 8020 does not answer that ibercivis_account_only is $expected." >&2
   compose logs api >&2
   exit 1
 fi
