@@ -52,7 +52,7 @@ jobs:
       # Starts the sign-in service, then OpenRed with `start.sh`, then the
       # checks, and stops the service whatever happened.
       - id: checks
-        uses: Ibercivis/citsci-federation/conformance@conformance-v0.2.10
+        uses: Ibercivis/citsci-federation/conformance@conformance-v0.2.11
         with:
           descriptor: test/conformance-test/openred.ts
           start: ./test/conformance-test/start.sh
