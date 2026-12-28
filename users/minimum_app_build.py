@@ -5,8 +5,9 @@ The app asks at every launch. A build with a lower number than
 no further. A launch that gets no answer starts as usual, because recording a
 track needs no network.
 
-It compares the build number and not the version: the stores accept no build
-without a higher number, so the order of the builds is never in doubt.
+It compares the build number and not the version. Every release must raise that
+number on both platforms. Android does not install a lower number over a higher
+one, but the App Store accepts a lower number in a new version.
 """
 from django.conf import settings
 from rest_framework.permissions import AllowAny
