@@ -13,6 +13,7 @@ import { type Trying, type WayIn, absent, setting } from "#conformance-suite";
 
 const base = setting("OPENRED_WEB_BASE_URL", "http://localhost:3010");
 const api = setting("OPENRED_API_BASE_URL", "http://localhost:8020");
+const accountOnly = setting("CONFORMANCE_SWITCH", "open") === "closed";
 
 // An account `seed_local` makes, with a password and a confirmed address.
 const ada = {
@@ -43,7 +44,9 @@ export default {
   name: "OpenRed",
   base,
 
-  signInPath: "/login",
+  // With IBERCIVIS_ACCOUNT_ONLY off, `/login` has no Ibercivis button. This
+  // address shows the same page with the button.
+  signInPath: accountOnly ? "/login" : "/login?ibercivis",
   ibercivisOffer: (page) =>
     page.getByRole("button", { name: "Sign in with your Ibercivis account" }),
   profilePath: "/profile",
