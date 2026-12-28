@@ -1,4 +1,4 @@
-"""The notice to update, for the older builds of the Flutter app.
+"""What the API answers to the older builds of the Flutter app.
 
 Those builds know neither the Ibercivis sign-in nor the minimum build
 (`minimum_app_build.py`), and they never delete a token that was refused. With
@@ -19,9 +19,7 @@ def is_an_older_app_build(request):
     )
 
 
-#: What these builds look for in a refused track list before they ask the person
-#: to sign in. In English, because they know no other text: with the translated
-#: one they say that the server is down.
+#: Not translated: with the Spanish text, build 1.0.1+3 does not ask for a sign-in.
 REFUSED_TOKEN = 'Invalid token.'
 
 

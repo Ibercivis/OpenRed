@@ -2787,18 +2787,12 @@ class TrackViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated(), IsTrackOwnerOrReadOnly()]
 
     def handle_exception(self, exc):
-        """
-        Tell an older build of the Flutter app to update when its upload is
-        refused for its token, and to sign in when its track list is. See
-        users/older_app_builds.py.
-        """
-        if (isinstance(exc, AuthenticationFailed)
-                and settings.IBERCIVIS_ACCOUNT_ONLY
-                and is_an_older_app_build(self.request)):
-            if self.action == 'upload_json':
-                exc = AuthenticationFailed(update_notice())
-            elif self.action in ('list', 'my_tracks'):
+        """See users/older_app_builds.py."""
+        if isinstance(exc, AuthenticationFailed) and is_an_older_app_build(self.request):
+            if self.action in ('list', 'my_tracks'):
                 exc = AuthenticationFailed(REFUSED_TOKEN)
+            elif self.action == 'upload_json' and settings.IBERCIVIS_ACCOUNT_ONLY:
+                exc = AuthenticationFailed(update_notice())
         return super().handle_exception(exc)
 
     def get_queryset(self):

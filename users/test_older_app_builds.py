@@ -1,5 +1,6 @@
-"""What the builds of the Flutter app that send no `X-Citsci-App` show once
-`IBERCIVIS_ACCOUNT_ONLY` is on: a notice to update, in the fields they print.
+"""What the builds of the Flutter app that send no `X-Citsci-App` show: a notice to
+update once `IBERCIVIS_ACCOUNT_ONLY` is on, in the fields they print, and a request
+to sign in when their track list is refused.
 """
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -77,26 +78,34 @@ class UploadingATrackWithADeletedToken(TestCase):
 
         self.assertTrue(notice.endswith('App store'), notice)
 
-    def test_the_track_list_answers_the_text_that_opens_the_sign_in(self):
-        """The build looks for "invalid token" in it, and this API answers in Spanish."""
-        for track_list in ('/api/tracks/', '/api/tracks/my_tracks/'):
-            with self.subTest(track_list):
-                response = list_tracks(track_list, **AN_OLDER_BUILD)
-
-                self.assertEqual(response.status_code, 401)
-                self.assertEqual(response.json()['detail'], 'Invalid token.')
-
-    def test_the_track_list_answers_everybody_else_as_before(self):
-        for client in (A_BROWSER, FROM_THE_APP):
-            with self.subTest(client):
-                response = list_tracks('/api/tracks/', **client)
-
-                self.assertEqual(response.status_code, 401)
-                self.assertEqual(response.json()['detail'], 'Token no válido.')
-
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_with_the_setting_off_nobody_is_told_to_update(self):
         response = upload_a_track(**AN_OLDER_BUILD)
 
         self.assertEqual(response.status_code, 401)
         self.assertNotIn(DOWNLOAD_PAGE, response.json()['detail'])
+
+
+class ListingTracksWithADeletedToken(TestCase):
+    """The answer is the same with `IBERCIVIS_ACCOUNT_ONLY` on and off."""
+
+    def test_an_older_build_gets_the_text_that_opens_the_sign_in(self):
+        """The build looks for "invalid token" in it, and this API answers in Spanish."""
+        for setting in (True, False):
+            for track_list in ('/api/tracks/', '/api/tracks/my_tracks/'):
+                with self.subTest(track_list, setting=setting), \
+                        override_settings(IBERCIVIS_ACCOUNT_ONLY=setting):
+                    response = list_tracks(track_list, **AN_OLDER_BUILD)
+
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.json()['detail'], 'Invalid token.')
+
+    def test_everybody_else_gets_the_usual_answer(self):
+        for setting in (True, False):
+            for client in (A_BROWSER, FROM_THE_APP):
+                with self.subTest(client, setting=setting), \
+                        override_settings(IBERCIVIS_ACCOUNT_ONLY=setting):
+                    response = list_tracks('/api/tracks/', **client)
+
+                    self.assertEqual(response.status_code, 401)
+                    self.assertEqual(response.json()['detail'], 'Token no válido.')
