@@ -64,7 +64,7 @@ from drf_yasg import openapi
 from .models import RadiationMeasurement, LightPollutionMeasurement, Track, Spectrum, Station
 from missions.models import Project
 from devices.models import Device
-from users.older_app_builds import is_an_older_app_build, update_notice
+from users.older_app_builds import REFUSED_TOKEN, is_an_older_app_build, update_notice
 from .serializers import (
     RadiationMeasurementSerializer,
     LightPollutionMeasurementSerializer,
@@ -2789,14 +2789,16 @@ class TrackViewSet(viewsets.ModelViewSet):
     def handle_exception(self, exc):
         """
         Tell an older build of the Flutter app to update when its upload is
-        refused for its token. See users/older_app_builds.py. Its track list
-        keeps the usual answer, which opens the sign-in there.
+        refused for its token, and to sign in when its track list is. See
+        users/older_app_builds.py.
         """
         if (isinstance(exc, AuthenticationFailed)
                 and settings.IBERCIVIS_ACCOUNT_ONLY
-                and self.action == 'upload_json'
                 and is_an_older_app_build(self.request)):
-            exc = AuthenticationFailed(update_notice())
+            if self.action == 'upload_json':
+                exc = AuthenticationFailed(update_notice())
+            elif self.action in ('list', 'my_tracks'):
+                exc = AuthenticationFailed(REFUSED_TOKEN)
         return super().handle_exception(exc)
 
     def get_queryset(self):

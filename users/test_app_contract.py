@@ -36,6 +36,10 @@ class TheMinimumBuild(TestCase):
     def test_every_build_is_accepted_until_somebody_sets_a_minimum(self):
         self.assertEqual(self.ask().json()['minimum_build'], 0)
 
+    def test_without_a_download_page_the_address_is_empty(self):
+        """The app then shows the message to update without its button."""
+        self.assertEqual(self.ask().json()['download_url'], '')
+
     def test_a_token_that_no_longer_exists_does_not_stop_it_answering(self):
         response = self.ask(HTTP_AUTHORIZATION='Token deleted-long-ago')
 

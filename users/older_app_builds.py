@@ -19,18 +19,22 @@ def is_an_older_app_build(request):
     )
 
 
+#: What these builds look for in a refused track list before they ask the person
+#: to sign in. In English, because they know no other text: with the translated
+#: one they say that the server is down.
+REFUSED_TOKEN = 'Invalid token.'
+
+
 def update_notice():
     """In both languages of the app, because these builds send no `Accept-Language`.
 
-    It must not contain "unauthorized" or "not authenticated": these builds
-    replace a text that does with their own.
+    Short, because they show it for about four seconds. It must not contain
+    "unauthorized" or "not authenticated": they replace a text that does with
+    their own.
     """
-    page = settings.APP_DOWNLOAD_URL
+    where = ' / '.join(filter(None, [settings.APP_DOWNLOAD_URL, 'Tienda / App store']))
     return (
-        'Actualiza OpenRed para volver a entrar y sincronizar. '
-        f'Hazlo en la tienda de aplicaciones o en {page}, según de dónde la instalaste. '
-        'No la desinstales: perderías los recorridos sin sincronizar.\n\n'
-        'Update OpenRed to sign in and sync again. '
-        f'Use the app store or {page}, wherever you installed it from. '
-        'Do not uninstall it: you would lose the tracks you have not synced.'
+        'Actualiza OpenRed, no la desinstales: perderías recorridos.\n'
+        'Update OpenRed, do not uninstall it: you would lose tracks.\n'
+        f'{where}'
     )

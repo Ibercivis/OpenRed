@@ -20,6 +20,10 @@ def upload_a_track(authorization='Token deleted-long-ago', **headers):
     )
 
 
+def list_tracks(path, **headers):
+    return APIClient().get(path, HTTP_AUTHORIZATION='Token deleted-long-ago', **headers)
+
+
 @override_settings(IBERCIVIS_ACCOUNT_ONLY=True, APP_DOWNLOAD_URL=DOWNLOAD_PAGE)
 class ClosedWaysIn(TestCase):
     def test_password_google_and_sign_up_tell_an_older_build_to_update(self):
@@ -61,15 +65,34 @@ class UploadingATrackWithADeletedToken(TestCase):
     def test_the_new_app_gets_the_usual_answer(self):
         self.assertNotIn(DOWNLOAD_PAGE, upload_a_track(**FROM_THE_APP).json()['detail'])
 
-    def test_the_track_list_keeps_the_answer_that_opens_the_sign_in(self):
-        """The build looks for "invalid token" in it."""
-        response = APIClient().get(
-            '/api/tracks/', HTTP_AUTHORIZATION='Token deleted-long-ago',
-            HTTP_ACCEPT_LANGUAGE='en', **AN_OLDER_BUILD,
-        )
+    def test_the_notice_can_be_read_before_it_disappears(self):
+        """The build shows it for about four seconds, in both languages."""
+        notice = upload_a_track(**AN_OLDER_BUILD).json()['detail']
 
-        self.assertEqual(response.status_code, 401)
-        self.assertNotIn(DOWNLOAD_PAGE, response.json()['detail'])
+        self.assertLessEqual(len(notice.split()), 25)
+
+    @override_settings(APP_DOWNLOAD_URL='')
+    def test_without_a_download_page_the_notice_still_names_the_store(self):
+        notice = upload_a_track(**AN_OLDER_BUILD).json()['detail']
+
+        self.assertTrue(notice.endswith('App store'), notice)
+
+    def test_the_track_list_answers_the_text_that_opens_the_sign_in(self):
+        """The build looks for "invalid token" in it, and this API answers in Spanish."""
+        for track_list in ('/api/tracks/', '/api/tracks/my_tracks/'):
+            with self.subTest(track_list):
+                response = list_tracks(track_list, **AN_OLDER_BUILD)
+
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json()['detail'], 'Invalid token.')
+
+    def test_the_track_list_answers_everybody_else_as_before(self):
+        for client in (A_BROWSER, FROM_THE_APP):
+            with self.subTest(client):
+                response = list_tracks('/api/tracks/', **client)
+
+                self.assertEqual(response.status_code, 401)
+                self.assertEqual(response.json()['detail'], 'Token no válido.')
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_with_the_setting_off_nobody_is_told_to_update(self):

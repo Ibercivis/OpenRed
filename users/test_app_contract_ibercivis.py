@@ -8,13 +8,18 @@ from rest_framework.test import APIClient
 from users.test_app_contract import FROM_THE_APP
 from users.test_ibercivis_account_only import a_person
 from users.test_ibercivis_account_sign_in import (
-    CLIENT_ID, ISSUER, MOBILE_REDIRECT_URI, SAYS, SignInCase,
+    CLIENT_ID, ISSUER, SAYS, SignInCase,
 )
+
+#: The callback the app has compiled in and posts with every code. Written out,
+#: because no setting can change it in a published build. It is the value
+#: `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` needs in production.
+THE_APPS_CALLBACK = 'es.ibercivis.openred:/oauth2redirect'
 
 CONFIGURED = {
     'IBERCIVIS_ACCOUNT_ISSUER': ISSUER,
     'IBERCIVIS_ACCOUNT_CLIENT_ID': CLIENT_ID,
-    'IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI': MOBILE_REDIRECT_URI,
+    'IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI': THE_APPS_CALLBACK,
 }
 
 
@@ -50,13 +55,17 @@ class WhereTheAppSignsIn(TestCase):
         self.assertIsNone(self.options()['app_sign_in'])
 
 
+@override_settings(
+    IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI=THE_APPS_CALLBACK,
+    IBERCIVIS_ACCOUNT_REDIRECT_URIS=[THE_APPS_CALLBACK],
+)
 class RedeemingTheAppsCode(SignInCase):
     def setUp(self):
         super().setUp()
         self.app = APIClient(**FROM_THE_APP)
 
     def test_a_newcomer_gets_a_token(self):
-        response = self.sign_in(redirect_uri=MOBILE_REDIRECT_URI)
+        response = self.sign_in(redirect_uri=THE_APPS_CALLBACK)
 
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self.me(response.json()['key'])['email'], SAYS['email'])
@@ -64,7 +73,7 @@ class RedeemingTheAppsCode(SignInCase):
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
     def test_an_address_with_an_account_gets_an_offer_and_accepting_it_a_token(self):
         person = a_person(SAYS['email'])
-        offered = self.sign_in(redirect_uri=MOBILE_REDIRECT_URI)
+        offered = self.sign_in(redirect_uri=THE_APPS_CALLBACK)
         self.assertEqual(offered.status_code, 202, offered.content)
         self.assertEqual(offered.json()['email'], person.email)
 
@@ -80,7 +89,7 @@ class RedeemingTheAppsCode(SignInCase):
     def test_before_the_other_ways_in_close_that_address_is_refused_under_email(self):
         a_person(SAYS['email'])
 
-        response = self.sign_in(redirect_uri=MOBILE_REDIRECT_URI)
+        response = self.sign_in(redirect_uri=THE_APPS_CALLBACK)
 
         self.assertEqual(response.status_code, 400)
         self.assertIn('email', response.json())

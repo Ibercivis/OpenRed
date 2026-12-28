@@ -408,8 +408,10 @@ The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
 button. With the setting off, it hides the Ibercivis button instead, except at `/login?ibercivis`.
 The Flutter client asks the same route. Its older builds, which send no `X-Citsci-App` header, do
 not ask it. They print the API's refusals, so a notice to update takes the place of the usual text
-there and when they upload a track with a deleted token. The notice names
-`APP_DOWNLOAD_URL`. `users/older_app_builds.py` has the text.
+there and when they upload a track with a deleted token. The notice names the app store, and
+`APP_DOWNLOAD_URL` if it is set. For a deleted token, their track list gets the English "Invalid
+token.", the only text that makes them ask for a sign-in. `users/older_app_builds.py` has both
+texts.
 
 **With it on, the email address changes only in the Ibercivis account.** The API refuses a new
 `email` at `/dj-rest-auth/user/` and `/api/users/<id>/` with the same 403, and the admin shows the
