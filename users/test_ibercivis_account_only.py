@@ -459,6 +459,7 @@ OPEN_WITH_THE_SETTING_ON = {
     'admin-sign-in-link': 'takes only a link printed by a shell on the server',
     'rest_logout': 'ends a sign-in',
     'sign-in-options': 'says whether this setting is on',
+    'minimum-app-build': 'says which builds of the Flutter app are too old',
     'schema': 'the API description',
     'swagger-ui': 'the API description',
     'redoc': 'the API description',

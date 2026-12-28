@@ -25,6 +25,7 @@ from users.ibercivis_account import (
 )
 from users.admin_sign_in_link import admin_sign_in
 from users.ibercivis_account_only import SignInOptionsView
+from users.minimum_app_build import MinimumAppBuildView
 from users.views import RegisterView
 
 urlpatterns = [
@@ -41,6 +42,8 @@ urlpatterns = [
     # Solo APIs - no vistas HTML de allauth
     path('accounts/', include('allauth.urls')),  # Necesario para social auth
     
+    # Asked by the Flutter app at every launch. See users/minimum_app_build.py.
+    path('api/minimum-app-build/', MinimumAppBuildView.as_view(), name='minimum-app-build'),
     path('api/', include('devices.urls')),
     path('api/', include('measures.urls')),
     path('api/', include('missions.urls')),

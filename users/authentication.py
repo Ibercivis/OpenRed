@@ -22,7 +22,7 @@ from rest_framework.authentication import TokenAuthentication
 from users.models import SignInToken
 
 # Sent by the Flutter app on every request, naming itself and its version:
-# `X-Citsci-App: openred/2.0.0+20`. Only its presence is read here.
+# `X-Citsci-App: open_red/1.1.0+4`. Only its presence is read here.
 MOBILE_APP_HEADER = 'X-Citsci-App'
 # What Dart's HTTP client sends as `User-Agent` unless told otherwise, so every
 # build of the Flutter app already installed sends it, the header or not.

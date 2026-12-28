@@ -42,6 +42,12 @@ FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 # This API's own address, for the link `manage.py admin_sign_in_link` prints.
 API_PUBLIC_URL = config('API_PUBLIC_URL', default='http://localhost:8000').rstrip('/')
 
+# The Flutter app: the oldest build number accepted, and the page to download a
+# newer one from. See users/minimum_app_build.py. 0 accepts every build. With no
+# page, the app and its older builds name only the app store.
+MINIMUM_APP_BUILD = config('MINIMUM_APP_BUILD', default=0, cast=int)
+APP_DOWNLOAD_URL = config('APP_DOWNLOAD_URL', default='')
+
 SITE_ID = 1
 
 APPS_DIRS = True
@@ -434,7 +440,9 @@ IBERCIVIS_ACCOUNT_ONLY = ibercivis_account_only(
 # The version of the wording the React app and the Flutter client show when they
 # offer the link. Each client sends the version it showed, an acceptance of any
 # other is refused, and the one accepted is recorded. Change it here and in both
-# clients together.
+# clients together, before the Flutter app that sends it is published. A published
+# build keeps sending its version. If this setting changes afterwards, the API
+# refuses every link from that build.
 IBERCIVIS_ACCOUNT_LINK_WORDING = '2026-12-placeholder'
 
 # What these four declare, and what is refused, is in

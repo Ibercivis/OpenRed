@@ -321,7 +321,9 @@ browser, is handed the code back at its own scheme, and posts `code`, `code_veri
 `redirect_uri` to the same endpoint. The secret and the ID token stay on this side; the app reads
 neither. Its half is in [`Ibercivis/openred-flutter`](https://github.com/Ibercivis/openred-flutter),
 on its `federation` branch, and that repository's `LOCAL-DEV.md` says how to build it; the sign-in
-has been exercised on Android and has not been built for iOS.
+has been exercised on Android and has not been built for iOS. The app has no copy of the service's
+address: it reads the issuer and the client id from `app_sign_in` in the sign-in options, which is
+null while `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` is empty.
 
 So the callback a sign-in used is **named by whoever posts and checked against the two variables
 above**. A `redirect_uri` outside them is refused with 400 before the code is redeemed. A request
@@ -404,8 +406,12 @@ holds is offered the link** (previous section): it is the only way back to that 
 The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
 `{"ibercivis_account_only": true}`, and hides its password form, its reset pages and its Google
 button. With the setting off, it hides the Ibercivis button instead, except at `/login?ibercivis`.
-The Flutter client shows the `detail` the API refuses its password and Google sign-ins with, and
-"Registration failed" on its sign-up screen.
+The Flutter client asks the same route. Its older builds, which send no `X-Citsci-App` header, do
+not ask it. They print the API's refusals, so a notice to update takes the place of the usual text
+there and when they upload a track with a deleted token. The notice names the app store, and
+`APP_DOWNLOAD_URL` if it is set. For a deleted token, their track list gets the English "Invalid
+token.", the only text that makes them ask for a sign-in. `users/older_app_builds.py` has both
+texts.
 
 **With it on, the email address changes only in the Ibercivis account.** The API refuses a new
 `email` at `/dj-rest-auth/user/` and `/api/users/<id>/` with the same 403, and the admin shows the
@@ -431,6 +437,15 @@ about production.
 **Staff create no account in the admin, and set no password for another account**, while the setting
 is on: both forms answer 403. A new member of staff signs in once with an Ibercivis account, and
 somebody who can already use the admin marks that account as staff.
+
+### The oldest build of the Flutter client
+
+Set `MINIMUM_APP_BUILD` to stop older builds at launch. `users/minimum_app_build.py` says what they
+show, and what a launch without an answer does.
+
+**A published build cannot be changed.** So the routes and the fields the Flutter client reads stay
+as they are: `users/test_app_contract.py` and `users/test_app_contract_ibercivis.py` send its
+requests and check the answers.
 
 ### What this verifies
 
