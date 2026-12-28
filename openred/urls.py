@@ -19,6 +19,8 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth import views as auth_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
+from users.minimum_app_build import MinimumAppBuildView
+from users.sign_in_options import SignInOptionsView
 from users.views_social import GoogleLogin
 
 urlpatterns = [
@@ -32,6 +34,8 @@ urlpatterns = [
     # Solo APIs - no vistas HTML de allauth
     path('accounts/', include('allauth.urls')),  # Necesario para social auth
     
+    # Asked by the Flutter app at every launch. See users/minimum_app_build.py.
+    path('api/minimum-app-build/', MinimumAppBuildView.as_view(), name='minimum-app-build'),
     path('api/', include('devices.urls')),
     path('api/', include('measures.urls')),
     path('api/', include('missions.urls')),
@@ -42,6 +46,8 @@ urlpatterns = [
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema'), name='redoc'),
     
+    # Which sign-in forms the Flutter app shows. See users/sign_in_options.py.
+    path('dj-rest-auth/sign-in-options/', SignInOptionsView.as_view(), name='sign-in-options'),
     path('dj-rest-auth/', include('dj_rest_auth.urls')),
     path('dj-rest-auth/registration/', include('dj_rest_auth.registration.urls')),
     path('dj-rest-auth/google/', GoogleLogin.as_view(), name='google_login'),
