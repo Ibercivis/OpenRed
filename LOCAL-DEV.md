@@ -403,8 +403,9 @@ holds is offered the link** (previous section): it is the only way back to that 
 
 The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
 `{"ibercivis_account_only": true}`, and hides its password form, its reset pages and its Google
-button. The Flutter client shows the `detail` the API refuses its password and Google sign-ins with,
-and "Registration failed" on its sign-up screen.
+button. With the setting off, it hides the Ibercivis button instead, except at `/login?ibercivis`.
+The Flutter client shows the `detail` the API refuses its password and Google sign-ins with, and
+"Registration failed" on its sign-up screen.
 
 **With it on, the email address changes only in the Ibercivis account.** The API refuses a new
 `email` at `/dj-rest-auth/user/` and `/api/users/<id>/` with the same 403, and the admin shows the
@@ -491,7 +492,7 @@ Two things in that file are not obvious:
 
 Add `IBERCIVIS_ACCOUNT_ONLY=True` before the command to start the stack with every other way in
 closed. Then start the React app with the two variables its `LOCAL-DEV.md` names, and sign in at
-<http://localhost:3010/login>.
+<http://localhost:3010/login?ibercivis>. With the setting on, `/login` shows the button too.
 
 ## The Ibercivis sign-in checks
 
@@ -513,7 +514,8 @@ which is how the checks tell that both applications met the same person.
 The workflow runs them twice:
 
 - **`open`**, with `IBERCIVIS_ACCOUNT_ONLY` off. An existing account still signs in with its
-  password, without the service. The React app has no sign-up form in either state, so the
+  password, without the service. The checks open `/login?ibercivis`, because `/login` has no
+  Ibercivis button in this state. The React app has no sign-up form in either state, so the
   descriptor declares that check absent.
 - **`closed`**, with `IBERCIVIS_ACCOUNT_ONLY` on. `/login` and the old `/register` address offer only
   the Ibercivis button, and the API refuses the password, the password reset, registration and
