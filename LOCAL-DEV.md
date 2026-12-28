@@ -413,7 +413,8 @@ not ask it. They print the API's refusals, so a notice to update takes the place
 there and when they upload a track with a deleted token. The notice names the app store, and
 `APP_DOWNLOAD_URL` if it is set. For a deleted token, their track list gets the English "Invalid
 token.", with the setting on or off: with the Spanish text, build 1.0.1+3 does not ask for a sign-in.
-Build 1.0.0+1 says "Server down" for any refusal. `users/older_app_builds.py` has both texts.
+Two builds have the number 1.0.0+1. The one with the Android id `es.openred.openred` shows the text of
+the refusal. The other says "Server down" for any refusal. `users/older_app_builds.py` has both texts.
 
 **With it on, the email address changes only in the Ibercivis account.** The API refuses a new
 `email` at `/dj-rest-auth/user/` and `/api/users/<id>/` with the same 403, and the admin shows the
