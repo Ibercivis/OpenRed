@@ -169,3 +169,18 @@ class WhatSettingsReads(SimpleTestCase):
 
         self.assertNotEqual(checked.returncode, 0, checked.stdout)
         self.assertIn('IBERCIVIS_ACCOUNT_ONLY', checked.stderr)
+
+    def test_the_flutter_app_s_two_variables_arrive(self):
+        """The other tests set both with `override_settings`, which passes whatever
+        name settings.py reads."""
+        read = subprocess.run(
+            [sys.executable, '-c', 'from openred import settings; '
+             'print([settings.MINIMUM_APP_BUILD, settings.APP_DOWNLOAD_URL])'],
+            cwd=settings.BASE_DIR, capture_output=True, text=True, check=False,
+            env={
+                **os.environ,
+                'MINIMUM_APP_BUILD': '20', 'APP_DOWNLOAD_URL': 'https://openred.test/app/',
+            },
+        )
+
+        self.assertEqual(read.stdout.strip(), "[20, 'https://openred.test/app/']", read.stderr)
