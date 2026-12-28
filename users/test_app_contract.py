@@ -33,9 +33,11 @@ class TheMinimumBuild(TestCase):
             response.json(), {'minimum_build': 7, 'download_url': 'https://openred.test/app/'},
         )
 
+    @override_settings(MINIMUM_APP_BUILD=0)
     def test_every_build_is_accepted_until_somebody_sets_a_minimum(self):
         self.assertEqual(self.ask().json()['minimum_build'], 0)
 
+    @override_settings(APP_DOWNLOAD_URL='')
     def test_without_a_download_page_the_address_is_empty(self):
         """The app then shows the message to update without its button."""
         self.assertEqual(self.ask().json()['download_url'], '')
@@ -52,6 +54,7 @@ class TheWaysIn(TestCase):
     def ask(self, **headers):
         return APIClient().get('/dj-rest-auth/sign-in-options/', **FROM_THE_APP, **headers)
 
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_false_keeps_the_password_google_and_sign_up(self):
         response = self.ask()
 
@@ -74,6 +77,7 @@ class SigningIn(TestCase):
             '/dj-rest-auth/user/', HTTP_AUTHORIZATION=f'Token {token}', **FROM_THE_APP,
         )
 
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_a_password_gets_a_token_that_answers_the_user_id(self):
         """The app keeps the tracks on the phone under this id."""
         signed_in = APIClient().post(
