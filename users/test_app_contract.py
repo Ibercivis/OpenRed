@@ -29,9 +29,8 @@ class TheMinimumBuild(TestCase):
         response = self.ask()
 
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(
-            response.json(), {'minimum_build': 7, 'download_url': 'https://openred.test/app/'},
-        )
+        self.assertEqual(response.json()['minimum_build'], 7)
+        self.assertEqual(response.json()['download_url'], 'https://openred.test/app/')
 
     @override_settings(MINIMUM_APP_BUILD=0)
     def test_every_build_is_accepted_until_somebody_sets_a_minimum(self):

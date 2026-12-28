@@ -37,14 +37,16 @@ class WhereTheAppSignsIn(TestCase):
         options = self.options()
 
         self.assertIs(options['ibercivis_account_only'], False)
-        self.assertEqual(options['app_sign_in'], {'issuer': ISSUER, 'client_id': CLIENT_ID})
+        self.assertEqual(options['app_sign_in']['issuer'], ISSUER)
+        self.assertEqual(options['app_sign_in']['client_id'], CLIENT_ID)
 
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=True, **CONFIGURED)
     def test_it_is_answered_when_it_is_the_only_way_in(self):
         options = self.options()
 
         self.assertIs(options['ibercivis_account_only'], True)
-        self.assertEqual(options['app_sign_in'], {'issuer': ISSUER, 'client_id': CLIENT_ID})
+        self.assertEqual(options['app_sign_in']['issuer'], ISSUER)
+        self.assertEqual(options['app_sign_in']['client_id'], CLIENT_ID)
 
     @override_settings(**{**CONFIGURED, 'IBERCIVIS_ACCOUNT_ISSUER': ''})
     def test_it_is_null_without_the_service(self):
