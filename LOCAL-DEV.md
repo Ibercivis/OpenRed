@@ -406,9 +406,9 @@ holds is offered the link** (previous section): it is the only way back to that 
 The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
 `{"ibercivis_account_only": true}`, and hides its password form, its reset pages and its Google
 button. With the setting off, it hides the Ibercivis button instead, except at `/login?ibercivis`.
-The Flutter client asks the same route. The builds published before 2027 do not ask it, and send no
-`X-Citsci-App` header. They print the API's refusals, so a notice to update takes the place of the
-usual text there and when they upload a track with a deleted token. The notice names
+The Flutter client asks the same route. Its older builds, which send no `X-Citsci-App` header, do
+not ask it. They print the API's refusals, so a notice to update takes the place of the usual text
+there and when they upload a track with a deleted token. The notice names
 `APP_DOWNLOAD_URL`. `users/older_app_builds.py` has the text.
 
 **With it on, the email address changes only in the Ibercivis account.** The API refuses a new

@@ -68,6 +68,7 @@ class RedeemingTheAppsCode(SignInCase):
         self.assertEqual(offered.status_code, 202, offered.content)
         self.assertEqual(offered.json()['email'], person.email)
 
+        # The version the app has compiled in, written out so that a change of the setting fails here.
         accepted = self.app.post('/dj-rest-auth/ibercivis/link/', {
             'link_ticket': offered.json()['link_ticket'], 'wording': '2026-12-placeholder',
         }, format='json')

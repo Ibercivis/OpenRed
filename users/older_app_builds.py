@@ -1,11 +1,11 @@
-"""The notice to update, for the builds of the Flutter app published before 2027.
+"""The notice to update, for the older builds of the Flutter app.
 
 Those builds know neither the Ibercivis sign-in nor the minimum build
 (`minimum_app_build.py`), and they never delete a token that was refused. With
 `IBERCIVIS_ACCOUNT_ONLY` on they cannot sign in or upload a track. They do print
 the text of the API's refusals, so that text is the notice.
 
-They are recognised by what they do not send: the app's header.
+They are the ones that do not send the header `X-Citsci-App`.
 """
 from django.conf import settings
 

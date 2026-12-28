@@ -439,7 +439,9 @@ IBERCIVIS_ACCOUNT_ONLY = ibercivis_account_only(
 # The version of the wording the React app and the Flutter client show when they
 # offer the link. Each client sends the version it showed, an acceptance of any
 # other is refused, and the one accepted is recorded. Change it here and in both
-# clients together.
+# clients together, before the Flutter app that sends it is published. A published
+# build keeps sending its version. If this setting changes afterwards, the API
+# refuses every link from that build.
 IBERCIVIS_ACCOUNT_LINK_WORDING = '2026-12-placeholder'
 
 # What these four declare, and what is refused, is in

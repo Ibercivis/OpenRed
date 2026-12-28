@@ -1,4 +1,4 @@
-"""What the builds of the Flutter app published before 2027 show once
+"""What the builds of the Flutter app that send no `X-Citsci-App` show once
 `IBERCIVIS_ACCOUNT_ONLY` is on: a notice to update, in the fields they print.
 """
 from django.test import TestCase, override_settings
