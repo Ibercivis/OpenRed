@@ -11,6 +11,7 @@ ViewSets:
 """
 from django.shortcuts import render, get_object_or_404
 from rest_framework import viewsets, status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from rest_framework.decorators import action
@@ -63,6 +64,7 @@ from drf_yasg import openapi
 from .models import RadiationMeasurement, LightPollutionMeasurement, Track, Spectrum, Station
 from missions.models import Project
 from devices.models import Device
+from users.older_app_builds import is_an_older_app_build, update_notice
 from .serializers import (
     RadiationMeasurementSerializer,
     LightPollutionMeasurementSerializer,
@@ -2783,6 +2785,19 @@ class TrackViewSet(viewsets.ModelViewSet):
         accidentally grant delete/update rights on other users' tracks.
         """
         return [IsAuthenticated(), IsTrackOwnerOrReadOnly()]
+
+    def handle_exception(self, exc):
+        """
+        Tell an older build of the Flutter app to update when its upload is
+        refused for its token. See users/older_app_builds.py. Its track list
+        keeps the usual answer, which opens the sign-in there.
+        """
+        if (isinstance(exc, AuthenticationFailed)
+                and settings.IBERCIVIS_ACCOUNT_ONLY
+                and self.action == 'upload_json'
+                and is_an_older_app_build(self.request)):
+            exc = AuthenticationFailed(update_notice())
+        return super().handle_exception(exc)
 
     def get_queryset(self):
         """

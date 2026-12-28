@@ -1,0 +1,79 @@
+"""What the builds of the Flutter app published before 2027 show once
+`IBERCIVIS_ACCOUNT_ONLY` is on: a notice to update, in the fields they print.
+"""
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from users.ibercivis_account_only import CODE, MESSAGE
+from users.test_app_contract import FROM_THE_APP
+
+AN_OLDER_BUILD = {'HTTP_USER_AGENT': 'Dart/3.5 (dart:io)'}
+A_BROWSER = {'HTTP_USER_AGENT': 'Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0.0.0 Safari/537.36'}
+
+DOWNLOAD_PAGE = 'https://openred.test/app/'
+UPLOAD = '/api/tracks/upload_json/'
+
+
+def upload_a_track(authorization='Token deleted-long-ago', **headers):
+    return APIClient().post(
+        UPLOAD, {'name': 'A drive'}, format='json', HTTP_AUTHORIZATION=authorization, **headers,
+    )
+
+
+@override_settings(IBERCIVIS_ACCOUNT_ONLY=True, APP_DOWNLOAD_URL=DOWNLOAD_PAGE)
+class ClosedWaysIn(TestCase):
+    def test_password_google_and_sign_up_tell_an_older_build_to_update(self):
+        for way_in in ('login', 'google', 'registration'):
+            with self.subTest(way_in):
+                response = APIClient().post(
+                    f'/dj-rest-auth/{way_in}/', {}, format='json', **AN_OLDER_BUILD,
+                )
+
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json()['code'], CODE)
+                # A list, because the build prints its first item.
+                [notice] = response.json()['non_field_errors']
+                self.assertIn(DOWNLOAD_PAGE, notice)
+                self.assertEqual(response.json()['detail'], notice)
+
+    def test_the_web_app_and_the_new_app_get_the_refusal_they_always_got(self):
+        for client in (A_BROWSER, FROM_THE_APP):
+            with self.subTest(client):
+                response = APIClient().post('/dj-rest-auth/login/', {}, format='json', **client)
+
+                self.assertEqual(response.json(), {'detail': MESSAGE, 'code': CODE})
+
+
+@override_settings(IBERCIVIS_ACCOUNT_ONLY=True, APP_DOWNLOAD_URL=DOWNLOAD_PAGE)
+class UploadingATrackWithADeletedToken(TestCase):
+    def test_an_older_build_is_told_to_update(self):
+        response = upload_a_track(**AN_OLDER_BUILD)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertIn(DOWNLOAD_PAGE, response.json()['detail'])
+
+    def test_the_notice_holds_no_word_the_build_replaces_with_its_own_text(self):
+        notice = upload_a_track(**AN_OLDER_BUILD).json()['detail'].lower()
+
+        self.assertNotIn('unauthorized', notice)
+        self.assertNotIn('not authenticated', notice)
+
+    def test_the_new_app_gets_the_usual_answer(self):
+        self.assertNotIn(DOWNLOAD_PAGE, upload_a_track(**FROM_THE_APP).json()['detail'])
+
+    def test_the_track_list_keeps_the_answer_that_opens_the_sign_in(self):
+        """The build looks for "invalid token" in it."""
+        response = APIClient().get(
+            '/api/tracks/', HTTP_AUTHORIZATION='Token deleted-long-ago',
+            HTTP_ACCEPT_LANGUAGE='en', **AN_OLDER_BUILD,
+        )
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn(DOWNLOAD_PAGE, response.json()['detail'])
+
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
+    def test_with_the_setting_off_nobody_is_told_to_update(self):
+        response = upload_a_track(**AN_OLDER_BUILD)
+
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn(DOWNLOAD_PAGE, response.json()['detail'])

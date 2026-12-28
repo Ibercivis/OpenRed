@@ -19,7 +19,8 @@ What stays open:
 - A device's ingest token, which is a machine's and not a person's.
   `manage.py end_every_sign_in` ends every ingest token already issued.
 
-The React app asks `GET /dj-rest-auth/sign-in-options/` which of its forms to show.
+The React app and the Flutter app ask `GET /dj-rest-auth/sign-in-options/` which
+of their forms to show.
 """
 from django.conf import settings
 from django.contrib import admin
@@ -28,6 +29,8 @@ from django.shortcuts import render
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from users.older_app_builds import is_an_older_app_build, update_notice
 
 #: Every way in that the setting closes, by URL name.
 CLOSED = frozenset({
@@ -89,6 +92,12 @@ class IbercivisAccountOnlyMiddleware:
                 **admin.site.each_context(request),
                 'title': 'Iniciar sesión',
             }, status=403)
+        if is_an_older_app_build(request):
+            notice = update_notice()
+            # Its sign-up screen never prints `detail`. A list: it prints the first item.
+            return JsonResponse(
+                {'detail': notice, 'non_field_errors': [notice], 'code': CODE}, status=403,
+            )
         return JsonResponse({'detail': MESSAGE, 'code': CODE}, status=403)
 
 
@@ -96,12 +105,16 @@ class SignInOptionsView(APIView):
     """
     GET /dj-rest-auth/sign-in-options/
 
-    Response: `{"ibercivis_account_only": true, "ibercivis_account_url": ...}`.
+    Response: `{"ibercivis_account_only": true, "ibercivis_account_url": ...,
+    "app_sign_in": {"issuer": ..., "client_id": ...}}`.
     The first is true while the setting is on. The React app reads it to decide
     whether to show the password form, the password reset pages and the Google
     button. The second is the page of the Ibercivis account, where a person
     changes their email address while the setting is on, or null where no
-    Ibercivis account is configured.
+    Ibercivis account is configured. The third is the service the Flutter app
+    opens in the browser, or null where this API does not accept the app's
+    callback. It is answered with the setting off too: the app then offers it
+    only to the people who test the sign-in.
     """
     permission_classes = [AllowAny]
     # A client signed in before the tokens were revoked still sends its token,
@@ -112,6 +125,7 @@ class SignInOptionsView(APIView):
         return Response({
             'ibercivis_account_only': settings.IBERCIVIS_ACCOUNT_ONLY,
             'ibercivis_account_url': ibercivis_account_url(),
+            'app_sign_in': app_sign_in(),
         })
 
 
@@ -119,3 +133,13 @@ def ibercivis_account_url():
     """The Ibercivis service's page for the account, or None without an issuer."""
     issuer = settings.IBERCIVIS_ACCOUNT_ISSUER
     return issuer.rstrip('/') + '/account' if issuer else None
+
+
+def app_sign_in():
+    """The service and this API's client there, or None if the app cannot use it."""
+    if not (settings.IBERCIVIS_ACCOUNT_ISSUER and settings.IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI):
+        return None
+    return {
+        'issuer': settings.IBERCIVIS_ACCOUNT_ISSUER,
+        'client_id': settings.IBERCIVIS_ACCOUNT_CLIENT_ID,
+    }
