@@ -323,7 +323,9 @@ neither. Its half is in [`Ibercivis/openred-flutter`](https://github.com/Iberciv
 on its `federation` branch, and that repository's `LOCAL-DEV.md` says how to build it; the sign-in
 has been exercised on Android and has not been built for iOS. The app has no copy of the service's
 address: it reads the issuer and the client id from `app_sign_in` in the sign-in options, which is
-null while `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` is empty.
+null while `IBERCIVIS_ACCOUNT_MOBILE_REDIRECT_URI` is empty. If it is null and
+`IBERCIVIS_ACCOUNT_ONLY` is on, nobody can sign in from the app: it shows its password form and
+Google, and the API refuses both.
 
 So the callback a sign-in used is **named by whoever posts and checked against the two variables
 above**. A `redirect_uri` outside them is refused with 400 before the code is redeemed. A request
