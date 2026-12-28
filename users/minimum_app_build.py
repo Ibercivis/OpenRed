@@ -19,7 +19,8 @@ class MinimumAppBuildView(APIView):
     GET /api/minimum-app-build/
 
     Response: `{"minimum_build": 0, "download_url": "https://..."}`.
-    With 0, every build is accepted.
+    With 0, every build is accepted. Without a page to download the app from,
+    `download_url` is an empty string.
     """
     permission_classes = [AllowAny]
     # The app may send a token that was deleted, and a 401 would hide the answer.

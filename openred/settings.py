@@ -32,10 +32,11 @@ ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv(
 # Frontend URL configuration
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:3000')
 
-# The Flutter app: the oldest build number accepted, and where to get a newer
-# one. See users/minimum_app_build.py. 0 accepts every build.
+# The Flutter app: the oldest build number accepted, and the page to download a
+# newer one from. See users/minimum_app_build.py. 0 accepts every build. With no
+# page, the app and its older builds name only the app store.
 MINIMUM_APP_BUILD = config('MINIMUM_APP_BUILD', default=0, cast=int)
-APP_DOWNLOAD_URL = config('APP_DOWNLOAD_URL', default='https://lostatnight.org/openred-map/')
+APP_DOWNLOAD_URL = config('APP_DOWNLOAD_URL', default='')
 
 SITE_ID = 1
 

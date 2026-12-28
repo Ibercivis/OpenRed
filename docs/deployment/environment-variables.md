@@ -60,7 +60,7 @@ python -c 'from django.core.management.utils import get_random_secret_key; print
 | `DEBUG` | `True` | `False` |
 | `FRONTEND_URL` | `http://localhost:3000` | `https://map.open-red.es` |
 | `MINIMUM_APP_BUILD` | `0` | `0`, o el número de build más antiguo que se acepta de la app Flutter |
-| `APP_DOWNLOAD_URL` | `https://lostatnight.org/openred-map/` | `https://lostatnight.org/openred-map/` |
+| `APP_DOWNLOAD_URL` | vacío | La página `https` donde se descarga el APK. Comprueba que responde antes de ponerla |
 | `EMAIL_BACKEND` | `console.EmailBackend` | `django_ses.SESBackend` |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | `api.open-red.es` |
 | `SECURE_SSL_REDIRECT` | `False` | `True` |
