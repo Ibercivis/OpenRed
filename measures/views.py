@@ -2787,11 +2787,7 @@ class TrackViewSet(viewsets.ModelViewSet):
         return [IsAuthenticated(), IsTrackOwnerOrReadOnly()]
 
     def handle_exception(self, exc):
-        """
-        Tell an older build of the Flutter app to sign in when its track list is
-        refused for its token, and to update when its upload is, if it can no
-        longer sign in. See users/older_app_builds.py.
-        """
+        """See users/older_app_builds.py."""
         if isinstance(exc, AuthenticationFailed) and is_an_older_app_build(self.request):
             if self.action in ('list', 'my_tracks'):
                 exc = AuthenticationFailed(REFUSED_TOKEN)
