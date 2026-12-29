@@ -87,6 +87,21 @@ class RedeemingTheAppsCode(SignInCase):
         self.assertEqual(accepted.status_code, 200, accepted.content)
         self.assertEqual(self.me(accepted.json()['key'])['email'], person.email)
 
+    @override_settings(IBERCIVIS_ACCOUNT_ONLY=True)
+    def test_a_newcomer_is_asked_first_and_accepting_gets_a_token(self):
+        offered = self.sign_in(redirect_uri=THE_APPS_CALLBACK)
+        self.assertEqual(offered.status_code, 202, offered.content)
+        self.assertEqual(offered.json()['email'], SAYS['email'])
+
+        # The version the app has compiled in, as above.
+        accepted = self.app.post('/dj-rest-auth/ibercivis/new-account/', {
+            'new_account_ticket': offered.json()['new_account_ticket'],
+            'wording': '2026-12-new-account-placeholder',
+        }, format='json')
+
+        self.assertEqual(accepted.status_code, 200, accepted.content)
+        self.assertEqual(self.me(accepted.json()['key'])['email'], SAYS['email'])
+
     @override_settings(IBERCIVIS_ACCOUNT_ONLY=False)
     def test_before_the_other_ways_in_close_that_address_is_refused_under_email(self):
         a_person(SAYS['email'])

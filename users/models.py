@@ -53,12 +53,13 @@ class IbercivisAccountSignOut(models.Model):
 
 
 class IbercivisAccountLink(models.Model):
-    """The acceptance that connected an Ibercivis account to an account that already existed.
+    """What a person accepted before their first Ibercivis sign-in here had any effect.
 
-    One row per account linked that way, never for an account the Ibercivis
-    sign-in created. `wording` is the version of the text the person was shown,
-    so what they agreed to can be read back after the text changes.
-    `users/account_link.py` writes it.
+    One row per account linked to an Ibercivis account, and one per account that
+    sign-in made: `made_the_account` says which. An account made without asking,
+    while `IBERCIVIS_ACCOUNT_ONLY` was off, has none. `wording` is the version of
+    the text the person was shown, so what they agreed to can be read back after
+    the text changes. `users/account_link.py` writes it.
     """
     account = models.OneToOneField(
         'socialaccount.SocialAccount', on_delete=models.CASCADE,
@@ -66,3 +67,4 @@ class IbercivisAccountLink(models.Model):
     )
     accepted_at = models.DateTimeField(auto_now_add=True)
     wording = models.CharField(max_length=64)
+    made_the_account = models.BooleanField(default=False)

@@ -39,16 +39,18 @@ neither does on its own, and nothing more:
   token answers with the address. Each sign-in has an API token of its own, so
   each web sign-in keeps the address with its own ID token.
 * an arrival at an address an account here already holds is either refused or,
-  with `IBERCIVIS_ACCOUNT_ONLY` on, offered the link to that account.
-  dj-rest-auth refuses it outright, so the decision is taken here, before allauth
-  signs anybody in. `users/account_link.py` has the rest.
+  with `IBERCIVIS_ACCOUNT_ONLY` on, offered the link to that account. With it on,
+  an arrival at any other address is asked before its account is made.
+  dj-rest-auth refuses the first outright and makes the second's account without
+  asking, so the decision is taken here, before allauth signs anybody in.
+  `users/account_link.py` has the rest.
 """
 import functools
 import logging
 from urllib.parse import urlencode, urlsplit
 
 from allauth.socialaccount.internal.jwtkit import lookup_kid_jwk, verify_and_decode
-from allauth.socialaccount.models import SocialAccount, SocialApp
+from allauth.socialaccount.models import SocialApp
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectOAuth2Adapter
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
@@ -61,7 +63,10 @@ from rest_framework import serializers
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
-from users.account_link import ADDRESS_IN_USE, AcceptLinkSerializer, LinkOffered, account_to_link
+from users.account_link import (
+    ADDRESS_IN_USE, AcceptLinkSerializer, AcceptNewAccountSerializer, LinkOffered, NewAccountOffered,
+    Offered, account_to_link, asking_is_on, is_known,
+)
 from users.models import IbercivisAccountSignOut, SignInToken
 
 
@@ -177,19 +182,18 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             # `complete_login` has refused an answer with no ID token in it.
             self.sign_out_url = build_sign_out_url(end_session_endpoint, response['id_token'])
 
-        known = SocialAccount.objects.filter(
-            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=login.account.uid,
-        ).exists()
-        if not known:
+        if not is_known(login.account.uid):
             claims = login.account.extra_data
             user = account_to_link(claims)
+            # The offer remembers which client this is, because the answer to it names no
+            # callback. The sign-out is kept in it only for the web app, as
+            # `IbercivisAccountLoginView.login` keeps it.
+            client = self.context['view'].sign_in_client
+            sign_out_url = self.sign_out_url if client == SignInToken.Client.BROWSER else None
             if user:
-                # The offer remembers which client this is, because the answer to it names no
-                # callback. The sign-out is kept in it only for the web app, as
-                # `IbercivisAccountLoginView.login` keeps it.
-                client = self.context['view'].sign_in_client
-                web = client == SignInToken.Client.BROWSER
-                raise LinkOffered(user, claims, self.sign_out_url if web else None, client)
+                raise LinkOffered(claims, sign_out_url, client, user=user.pk)
+            if asking_is_on():
+                raise NewAccountOffered(claims, sign_out_url, client)
         return login
 
     def validate_redirect_uri(self, redirect_uri):
@@ -262,7 +266,7 @@ class IbercivisAccountLoginView(SocialLoginView):
         except SocialApp.DoesNotExist as unconfigured:
             # No IBERCIVIS_ACCOUNT_ISSUER: the way in does not exist on this deployment.
             raise NotFound() from unconfigured
-        except LinkOffered as offered:
+        except Offered as offered:
             # Nothing written and no token: the person has not answered yet.
             return Response(offered.offer, status=202, headers={'Cache-Control': 'no-store'})
 
@@ -287,6 +291,15 @@ class AcceptIbercivisAccountLinkView(IbercivisAccountLoginView):
         except IntegrityError as refused:
             # Another sign-in took this Ibercivis account while the step was open.
             raise serializers.ValidationError({'non_field_errors': [ADDRESS_IN_USE]}) from refused
+
+
+class AcceptNewIbercivisAccountView(AcceptIbercivisAccountLinkView):
+    """The answer to the other offer: makes the account and signs in.
+
+    Posted with the offer's `new_account_ticket` and the `wording` the client
+    showed. Answers with the same `{key}`.
+    """
+    serializer_class = AcceptNewAccountSerializer
 
 
 class IbercivisAccountLogoutView(LogoutView):

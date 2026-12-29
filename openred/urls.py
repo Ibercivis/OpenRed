@@ -21,7 +21,8 @@ from django.contrib.auth import views as auth_views
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 from users.views_social import GoogleLogin
 from users.ibercivis_account import (
-    AcceptIbercivisAccountLinkView, IbercivisAccountLoginView, IbercivisAccountLogoutView,
+    AcceptIbercivisAccountLinkView, AcceptNewIbercivisAccountView, IbercivisAccountLoginView,
+    IbercivisAccountLogoutView,
 )
 from users.admin_sign_in_link import admin_sign_in
 from users.ibercivis_account_only import SignInOptionsView
@@ -69,6 +70,11 @@ urlpatterns = [
     # The answer to the offer it makes when an account here already holds the
     # address. See users/account_link.py.
     path('dj-rest-auth/ibercivis/link/', AcceptIbercivisAccountLinkView.as_view(), name='ibercivis_account_link'),
+    # And the answer to the offer it makes when none does.
+    path(
+        'dj-rest-auth/ibercivis/new-account/', AcceptNewIbercivisAccountView.as_view(),
+        name='ibercivis_new_account',
+    ),
     path('django-rq/', include('django_rq.urls')),  # RQ dashboard
 ]
 

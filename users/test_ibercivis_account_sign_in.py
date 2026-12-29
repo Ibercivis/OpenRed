@@ -619,9 +619,9 @@ class LinkingAnAccountThatAlreadyHoldsTheAddress(SignInCase):
     def test_an_offer_made_before_tickets_recorded_the_client_keeps_the_web_sign_out(self):
         # A web offer in flight at the deploy: its ticket has no client, so the request decides.
         offer = self.offer(redirect_uri=REDIRECT_URI)
-        pending = json.loads(_cipher().decrypt(offer['link_ticket'].encode()))
+        pending = json.loads(_cipher('offer').decrypt(offer['link_ticket'].encode()))
         del pending['client']
-        offer['link_ticket'] = _cipher().encrypt(json.dumps(pending).encode()).decode()
+        offer['link_ticket'] = _cipher('offer').encrypt(json.dumps(pending).encode()).decode()
 
         key = self.accept(offer).json()['key']
 

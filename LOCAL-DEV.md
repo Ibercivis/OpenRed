@@ -358,6 +358,8 @@ What an account created this way is:
   claims and drops the rest.
 - **Never a second account at an address an account here already holds.** That arrival is refused,
   or offered the link to that account; the next section says which.
+- **Not made before the person accepts OpenRed's terms**, with `IBERCIVIS_ACCOUNT_ONLY` on. "An
+  arrival with no account here" below says how it is asked. With the setting off it is made at once.
 - **Refused when the service sends no address at all**, which it can: an account here has one.
   Refused too when it sends no identifier, which would leave nothing to key the account by.
 
@@ -393,6 +395,27 @@ account still signs in with its password. Turning the setting off again stops ne
 
 To try it locally, set `IBERCIVIS_ACCOUNT_ONLY=True` and sign in with an Ibercivis account at the
 address of a seeded account. The seeded accounts have confirmed addresses.
+
+### An arrival with no account here
+
+With `IBERCIVIS_ACCOUNT_ONLY` off, an account is made at the first sign-in, and nothing is asked.
+
+On, the sign-in answers **202** with `{new_account_ticket, email}`, no token and no account. The
+React app and the Flutter client show OpenRed's terms and ask whether to create the account.
+Accepting posts `{new_account_ticket, wording}` to `POST /dj-rest-auth/ibercivis/new-account/`,
+which makes the account and answers with the usual `{key}`. Declining posts nothing, so nothing is
+written, and the next sign-in asks again.
+
+An offer lasts five minutes. When the answer arrives, the API checks again that no account here has
+the address or the Ibercivis account, and refuses the answer if one does. Signing in again then
+signs in, offers the link, or is refused under `email`: the previous section says when.
+
+`IBERCIVIS_NEW_ACCOUNT_WORDING` in `openred/settings.py` names the version of this text, apart from
+the link's, and both clients hold the same string. `IbercivisAccountLink` records this acceptance
+too, with `made_the_account` set. **This text is a placeholder** as well.
+
+To try it locally, set `IBERCIVIS_ACCOUNT_ONLY=True` and sign in with an Ibercivis account at an
+address no seeded account has.
 
 ### Closing every other way in
 

@@ -11,8 +11,9 @@ account is neither closed nor listed as harmless.
 
 What stays open:
 
-- `POST /dj-rest-auth/ibercivis/` and its link step, the way in that remains.
-  Linking is on whenever the setting is (`account_link.linking_is_on`).
+- `POST /dj-rest-auth/ibercivis/`, the way in that remains, and the two steps a
+  first sign-in goes through, which are on whenever the setting is
+  (`users/account_link.py`).
 - Everything that needs a signed-in account already.
 - The admin's single-use links, in `admin_sign_in_link.py`, which is how staff
   reach the admin.
