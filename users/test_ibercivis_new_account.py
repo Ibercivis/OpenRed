@@ -173,6 +173,15 @@ class RefusingAnAnswer(NewAccountCase):
         self.assert_refused(response, under='non_field_errors')
         self.assertFalse(User.objects.exists())
 
+    def test_a_sign_up_allauth_stops_makes_no_account(self):
+        offer = self.offer()
+
+        with mock.patch('users.adapters.AutoConnectSocialAccountAdapter.is_open_for_signup', return_value=False):
+            response = self.accept(offer)
+
+        self.assert_refused(response, under='non_field_errors')
+        self.assertFalse(User.objects.exists())
+
 
 class SigningOutOfIt(NewAccountCase):
     def test_on_the_web_the_sign_out_ends_the_ibercivis_session(self):
