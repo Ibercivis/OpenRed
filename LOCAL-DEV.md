@@ -408,7 +408,7 @@ written, and the next sign-in asks again.
 
 An offer lasts five minutes. When the answer arrives, the API checks again that no account here has
 the address or the Ibercivis account, and refuses the answer if one does. Signing in again then
-offers the link, or signs in.
+signs in, offers the link, or is refused under `email`: the previous section says when.
 
 `IBERCIVIS_NEW_ACCOUNT_WORDING` in `openred/settings.py` names the version of this text, apart from
 the link's, and both clients hold the same string. `IbercivisAccountLink` records this acceptance
