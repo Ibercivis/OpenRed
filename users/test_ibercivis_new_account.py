@@ -6,6 +6,7 @@ from unittest import mock
 from allauth.account.models import EmailAddress
 from allauth.socialaccount.models import SocialAccount
 from django.contrib.auth.models import User
+from django.db import IntegrityError
 from django.test import override_settings
 from rest_framework.test import APIClient
 
@@ -161,6 +162,16 @@ class RefusingAnAnswer(NewAccountCase):
         self.assertEqual(self.accept(offer).status_code, 400)
         self.assertEqual(User.objects.count(), 1)
         self.assertEqual(SignInToken.objects.count(), 1)
+
+    def test_a_write_the_database_refuses_leaves_no_account(self):
+        offer = self.offer()
+
+        # The last write of the sign-up, after the user and the Ibercivis account are saved.
+        with mock.patch('allauth.socialaccount.models.setup_user_email', side_effect=IntegrityError):
+            response = self.accept(offer)
+
+        self.assert_refused(response, under='non_field_errors')
+        self.assertFalse(User.objects.exists())
 
 
 class SigningOutOfIt(NewAccountCase):
