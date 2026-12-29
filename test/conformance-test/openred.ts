@@ -9,7 +9,7 @@
  */
 
 import type { Page } from "playwright";
-import { type Trying, type WayIn, absent, setting } from "#conformance-suite";
+import { type Trying, type WayIn, setting } from "#conformance-suite";
 
 const base = setting("OPENRED_WEB_BASE_URL", "http://localhost:3010");
 const api = setting("OPENRED_API_BASE_URL", "http://localhost:8020");
@@ -51,17 +51,10 @@ export default {
     page.getByRole("button", { name: "Sign in with your Ibercivis account" }),
   profilePath: "/profile",
 
-  existingAccounts: {
-    ...ada,
-    registration: absent(
-      "the React app has no sign-up form: `/register` leads to `/login` " +
-        "whether IBERCIVIS_ACCOUNT_ONLY is on or off",
-    ),
-  },
+  existingAccounts: { ...ada, registration: { signUpPath: "/register" } },
 
   closedState: {
     account: ada,
-    // The React app sends no registration. The Flutter client does.
     registration: {
       signUpPath: "/register",
       ...closedRoute("/dj-rest-auth/registration/", ({ newAddress }) => ({

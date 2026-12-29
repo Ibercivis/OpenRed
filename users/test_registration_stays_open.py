@@ -1,11 +1,5 @@
-"""The API's own registration endpoint stays open, on purpose.
-
-The web app no longer offers it: a newcomer there signs in with an Ibercivis
-account. The Flutter client still creates accounts here, so this route is not
-dead code, and LOCAL-DEV.md carries the reasoning.
-
-This case exists so that removing the route is a decision rather than a tidy-up.
-"""
+"""The API's own registration endpoint stays open while `IBERCIVIS_ACCOUNT_ONLY`
+is off: the web app and the Flutter client create accounts with it."""
 from django.test import TestCase
 from rest_framework.test import APIClient
 
