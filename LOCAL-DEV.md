@@ -406,8 +406,8 @@ Turning it off reopens each one as it was. With it on, **an arrival at an addres
 holds is offered the link** (previous section): it is the only way back to that account.
 
 The React app asks `GET /dj-rest-auth/sign-in-options/`, which answers
-`{"ibercivis_account_only": true}`, and hides its password form, its reset pages and its Google
-button. With the setting off, it hides the Ibercivis button instead, except at `/login?ibercivis`.
+`{"ibercivis_account_only": true}`, and hides its password form, its sign-up form, its reset
+pages and its Google button. With the setting off, it hides the Ibercivis button instead, except at `/login?ibercivis`.
 The Flutter client asks the same route. Its older builds, which send no `X-Citsci-App` header, do
 not ask it. They print the API's refusals, so a notice to update takes the place of the usual text
 there and when they upload a track with a deleted token. The notice names the app store, and
@@ -466,11 +466,8 @@ same.
 
 All of this holds while `IBERCIVIS_ACCOUNT_ONLY` is off. On, the previous section's list closes it.
 
-**`POST /dj-rest-auth/registration/` stays open.** The React app no longer offers a sign-up form,
-and the Flutter client now offers an Ibercivis account as well, but it still creates accounts of
-its own there — its sign-up screen posts to it through `lib/api_service.dart`. Closing it is a
-separate change, made once the Ibercivis sign-in in the Flutter client is shipped and in use, and
-it has not been made. `users/test_registration_stays_open.py` guards it until then.
+**`POST /dj-rest-auth/registration/` stays open.** The sign-up forms of the React app and of the
+Flutter client post to it. `users/test_registration_stays_open.py` checks that the route is there.
 
 **`POST /dj-rest-auth/google/` still creates accounts**, for the same reason: the Flutter client
 calls it too, and an account made through it has no password and no other way in. It also still
@@ -533,8 +530,7 @@ The workflow runs them twice:
 
 - **`open`**, with `IBERCIVIS_ACCOUNT_ONLY` off. An existing account still signs in with its
   password, without the service. The checks open `/login?ibercivis`, because `/login` has no
-  Ibercivis button in this state. The React app has no sign-up form in either state, so the
-  descriptor declares that check absent.
+  Ibercivis button in this state. The React app shows its own sign-up form at `/register`.
 - **`closed`**, with `IBERCIVIS_ACCOUNT_ONLY` on. `/login` and the old `/register` address offer only
   the Ibercivis button, and the API refuses the password, the password reset, registration and
   Google. An existing account signs in with Ibercivis, and the person links it.
