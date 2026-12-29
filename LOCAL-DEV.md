@@ -531,7 +531,7 @@ The workflow runs them twice:
 - **`open`**, with `IBERCIVIS_ACCOUNT_ONLY` off. An existing account still signs in with its
   password, without the service. The checks open `/login?ibercivis`, because `/login` has no
   Ibercivis button in this state. The React app shows its own sign-up form at `/register`.
-- **`closed`**, with `IBERCIVIS_ACCOUNT_ONLY` on. `/login` and the old `/register` address offer only
+- **`closed`**, with `IBERCIVIS_ACCOUNT_ONLY` on. `/register` leads to `/login`, which offers only
   the Ibercivis button, and the API refuses the password, the password reset, registration and
   Google. An existing account signs in with Ibercivis, and the person links it.
 
