@@ -50,7 +50,7 @@ import logging
 from urllib.parse import urlencode, urlsplit
 
 from allauth.socialaccount.internal.jwtkit import lookup_kid_jwk, verify_and_decode
-from allauth.socialaccount.models import SocialAccount, SocialApp
+from allauth.socialaccount.models import SocialApp
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client, OAuth2Error
 from allauth.socialaccount.providers.openid_connect.views import OpenIDConnectOAuth2Adapter
 from dj_rest_auth.registration.serializers import SocialLoginSerializer
@@ -65,7 +65,7 @@ from rest_framework.response import Response
 
 from users.account_link import (
     ADDRESS_IN_USE, AcceptLinkSerializer, AcceptNewAccountSerializer, LinkOffered, NewAccountOffered,
-    Offered, account_to_link,
+    Offered, account_to_link, asking_is_on, is_known,
 )
 from users.models import IbercivisAccountSignOut, SignInToken
 
@@ -182,10 +182,7 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             # `complete_login` has refused an answer with no ID token in it.
             self.sign_out_url = build_sign_out_url(end_session_endpoint, response['id_token'])
 
-        known = SocialAccount.objects.filter(
-            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=login.account.uid,
-        ).exists()
-        if not known:
+        if not is_known(login.account.uid):
             claims = login.account.extra_data
             user = account_to_link(claims)
             # The offer remembers which client this is, because the answer to it names no
@@ -195,7 +192,7 @@ class IbercivisAccountLoginSerializer(SocialLoginSerializer):
             sign_out_url = self.sign_out_url if client == SignInToken.Client.BROWSER else None
             if user:
                 raise LinkOffered(claims, sign_out_url, client, user=user.pk)
-            if settings.IBERCIVIS_ACCOUNT_ONLY:
+            if asking_is_on():
                 raise NewAccountOffered(claims, sign_out_url, client)
         return login
 

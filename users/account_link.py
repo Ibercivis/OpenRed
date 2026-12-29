@@ -45,8 +45,13 @@ ADDRESS_IN_USE = _('User is already registered with this e-mail address.')
 OFFER_LIFETIME = 300
 
 
-def linking_is_on():
+def asking_is_on():
     return settings.IBERCIVIS_ACCOUNT_ONLY
+
+
+def is_known(uid):
+    """Whether this Ibercivis account already signs in to an account here."""
+    return SocialAccount.objects.filter(provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=uid).exists()
 
 
 def account_to_link(claims):
@@ -65,7 +70,7 @@ def account_to_link(claims):
     addresses = EmailAddress.objects.filter(email__iexact=email)
     if not users and not addresses.exists():
         return None
-    if (not linking_is_on()
+    if (not asking_is_on()
             or claims.get('email_verified') is not True
             or len(users) != 1):
         raise serializers.ValidationError(ADDRESS_IN_USE)
@@ -80,7 +85,7 @@ def account_to_link(claims):
     return user
 
 
-def _cipher(purpose='offer'):
+def _cipher(purpose):
     # One key per question, so the answer to one is refused at the other.
     key = salted_hmac('users.account_link', purpose, algorithm='sha256').digest()
     return Fernet(base64.urlsafe_b64encode(key))
@@ -134,7 +139,7 @@ class AnswerSerializer(serializers.Serializer):
 
     def open_ticket(self, attrs):
         """What the ticket kept, or the refusal."""
-        if not linking_is_on():
+        if not asking_is_on():
             raise serializers.ValidationError(ADDRESS_IN_USE)
         if attrs['wording'] != self.current_wording():
             # The client showed wording this API no longer offers.
@@ -152,11 +157,6 @@ class AnswerSerializer(serializers.Serializer):
         self.client = pending.get('client')
         return pending
 
-    def is_known(self, claims):
-        return SocialAccount.objects.filter(
-            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=claims['sub'],
-        ).exists()
-
 
 class AcceptLinkSerializer(AnswerSerializer):
     link_ticket = serializers.CharField(write_only=True)
@@ -172,7 +172,7 @@ class AcceptLinkSerializer(AnswerSerializer):
         # through a second offer, while the step was open.
         claims = pending['claims']
         user = get_user_model().objects.select_for_update().filter(pk=pending['user']).first()
-        if user is None or self.is_known(claims) or account_to_link(claims) != user:
+        if user is None or is_known(claims['sub']) or account_to_link(claims) != user:
             raise serializers.ValidationError(ADDRESS_IN_USE)
 
         account = SocialAccount.objects.create(
@@ -193,7 +193,7 @@ class AcceptNewAccountSerializer(AnswerSerializer):
     def validate(self, attrs):
         claims = self.open_ticket(attrs)['claims']
         # Another account may have taken the address while the step was open.
-        if self.is_known(claims) or account_to_link(claims) is not None:
+        if is_known(claims['sub']) or account_to_link(claims) is not None:
             raise serializers.ValidationError(ADDRESS_IN_USE)
 
         # allauth makes the account, as on a sign-in that asks nothing.

@@ -447,6 +447,7 @@ IBERCIVIS_ACCOUNT_LINK_WORDING = '2026-12-placeholder'
 
 # The same, for the wording shown before an account is made for somebody who has
 # none here. The two texts change apart, so each has its own version.
+# test/conformance-test/openred.ts sends this one too.
 IBERCIVIS_NEW_ACCOUNT_WORDING = '2026-12-new-account-placeholder'
 
 # What these four declare, and what is refused, is in

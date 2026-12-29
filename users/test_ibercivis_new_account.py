@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from users.models import IbercivisAccountSignOut, SignInToken
 from users.test_ibercivis_account_only import a_person
 from users.test_ibercivis_account_sign_in import (
-    END_SESSION_ENDPOINT, IBERCIVIS_ACCOUNT_ID, MOBILE_REDIRECT_URI, SAYS, SignInCase,
+    END_SESSION_ENDPOINT, IBERCIVIS_ACCOUNT_ID, MOBILE_REDIRECT_URI, SAYS, SignInCase, an_id_token,
 )
 
 SIGN_OUT = '/dj-rest-auth/logout/'
@@ -89,6 +89,13 @@ class Accepting(NewAccountCase):
         self.assertEqual(acceptance.wording, WORDING)
         self.assertIsNotNone(acceptance.accepted_at)
         self.assertTrue(acceptance.made_the_account)
+
+    def test_an_address_the_service_did_not_confirm_stays_unconfirmed(self):
+        offer = self.offer(id_token=an_id_token(email_verified=False))
+
+        self.assertEqual(self.accept(offer).status_code, 200)
+
+        self.assertFalse(EmailAddress.objects.get().verified)
 
     def test_the_next_sign_in_does_not_ask_again(self):
         self.accept(self.offer())
