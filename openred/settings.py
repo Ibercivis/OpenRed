@@ -445,6 +445,10 @@ IBERCIVIS_ACCOUNT_ONLY = ibercivis_account_only(
 # refuses every link from that build.
 IBERCIVIS_ACCOUNT_LINK_WORDING = '2026-12-placeholder'
 
+# The same, for the wording shown before an account is made for somebody who has
+# none here. The two texts change apart, so each has its own version.
+IBERCIVIS_NEW_ACCOUNT_WORDING = '2026-12-new-account-placeholder'
+
 # What these four declare, and what is refused, is in
 # openred/ibercivis_account_settings.py, which the tests call directly.
 _ibercivis_account = ibercivis_account_provider(

@@ -22,6 +22,10 @@ const ada = {
   shownAs: setting("OPENRED_EXISTING_SHOWN_AS", "ada@openred.invalid"),
 };
 
+// The version of the text the Flutter client shows before an account is made,
+// `IBERCIVIS_NEW_ACCOUNT_WORDING` in openred/settings.py.
+const newAccountWording = "2026-12-new-account-placeholder";
+
 /** A request the React app or the Flutter client sends to the API, and the
  *  code the API refuses it with while IBERCIVIS_ACCOUNT_ONLY is on. */
 function closedRoute(
@@ -124,6 +128,17 @@ export default {
     },
     webCallback: `${base}/auth/ibercivis/callback`,
     signIn: `${api}/dj-rest-auth/ibercivis/`,
+    // With IBERCIVIS_ACCOUNT_ONLY on, the API asks before it makes an account.
+    accept: (offer: Record<string, unknown>) =>
+      fetch(`${api}/dj-rest-auth/ibercivis/new-account/`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          new_account_ticket: offer.new_account_ticket,
+          wording: newAccountWording,
+        }),
+        signal: AbortSignal.timeout(5_000),
+      }),
     async personIdentifier(answer) {
       if (typeof answer.key !== "string") {
         throw new Error(
@@ -154,13 +169,15 @@ export default {
 
   async arrive(page) {
     // The callback page signs the person in and goes to the map. With
-    // IBERCIVIS_ACCOUNT_ONLY on, it first offers to link an account that
-    // already has the person's address.
+    // IBERCIVIS_ACCOUNT_ONLY on, it first offers to link the account that
+    // already has the person's address, or to create one when none does.
     const atTheMap = (url: URL) => url.pathname === "/";
-    const link = page.getByRole("button", { name: "Link my account" });
-    await Promise.race([link.waitFor(), page.waitForURL(atTheMap)]);
-    if (await link.isVisible()) {
-      await link.click();
+    const accept = page.getByRole("button", {
+      name: /^(Link|Create) my account$/,
+    });
+    await Promise.race([accept.waitFor(), page.waitForURL(atTheMap)]);
+    if (await accept.isVisible()) {
+      await accept.click();
       await page.waitForURL(atTheMap);
     }
   },

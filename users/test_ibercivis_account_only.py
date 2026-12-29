@@ -456,6 +456,7 @@ class AddingAnAccountInTheAdmin(TestCase):
 OPEN_WITH_THE_SETTING_ON = {
     'ibercivis_account_login': 'the way in that remains',
     'ibercivis_account_link': 'the step that links an existing account to it',
+    'ibercivis_new_account': 'the step that makes an account for it',
     'admin-sign-in-link': 'takes only a link printed by a shell on the server',
     'rest_logout': 'ends a sign-in',
     'sign-in-options': 'says whether this setting is on',
@@ -591,6 +592,8 @@ class EndingEverySignIn(SignInCase):
         self.assertFalse(address.verified)
 
     def test_an_ibercivis_sign_in_after_it_gets_a_token_that_works(self):
+        with override_settings(IBERCIVIS_ACCOUNT_ONLY=False):
+            self.sign_in()
         with override_settings(IBERCIVIS_ACCOUNT_ONLY=True):
             self.end_every_sign_in()
             response = self.sign_in()

@@ -188,7 +188,8 @@ class TheAddressAtEachIbercivisSignIn(SignInCase):
 
     def setUp(self):
         super().setUp()
-        self.assertEqual(self.sign_in().status_code, 200)
+        with override_settings(IBERCIVIS_ACCOUNT_ONLY=False):
+            self.assertEqual(self.sign_in().status_code, 200)
         self.person = User.objects.get(email=SAYS['email'])
 
     def sign_in_with(self, **claims):

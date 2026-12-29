@@ -1,23 +1,32 @@
-"""A first Ibercivis account sign-in at an address an account here already holds.
+"""A first Ibercivis account sign-in: the person is asked before anything is written.
 
-The person is asked before anything is written. `POST /dj-rest-auth/ibercivis/`
-answers 202 with an offer instead of a token, and only
-`POST /dj-rest-auth/ibercivis/link/`, carrying that offer back, connects the
-Ibercivis account to the existing one and signs in. The account is not re-keyed:
-its devices, tracks and measurements stay where they are.
+`POST /dj-rest-auth/ibercivis/` answers 202 with an offer instead of a token.
+Which offer depends on whether an account here holds the address:
+
+- One does: `link_ticket`. Only `POST /dj-rest-auth/ibercivis/link/`, carrying
+  that ticket back, connects the Ibercivis account to the existing one and signs
+  in. The account is not re-keyed: its devices, tracks and measurements stay
+  where they are.
+- None does: `new_account_ticket`. Only
+  `POST /dj-rest-auth/ibercivis/new-account/`, carrying that ticket back, makes
+  the account and signs in.
 
 Off unless `IBERCIVIS_ACCOUNT_ONLY` is set: once an Ibercivis account is the
-only way in, linking is the only way back to an account. Off, such an arrival is
-refused as it always was. LOCAL-DEV.md says when it is meant to be switched on.
+only way in, linking is the only way back to an account. Off, an arrival at an
+address an account holds is refused as it always was, and any other gets its
+account without being asked. LOCAL-DEV.md says when it is meant to be switched on.
 
-What the offer carries between the two requests -- which account, the claims the
-service vouched for, where to sign out -- travels inside it, encrypted, rather
-than being kept here: a person who walks away leaves nothing behind.
+What the offer carries between the two requests -- the claims the service
+vouched for, where to sign out, which account to link -- travels inside it,
+encrypted, rather than being kept here: a person who walks away leaves nothing
+behind.
 """
 import base64
 import json
 
 from allauth.account.models import EmailAddress
+from allauth.socialaccount.adapter import get_adapter
+from allauth.socialaccount.helpers import complete_social_login
 from allauth.socialaccount.models import SocialAccount
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
@@ -71,59 +80,99 @@ def account_to_link(claims):
     return user
 
 
-def _cipher():
-    key = salted_hmac('users.account_link', 'offer', algorithm='sha256').digest()
+def _cipher(purpose='offer'):
+    # One key per question, so the answer to one is refused at the other.
+    key = salted_hmac('users.account_link', purpose, algorithm='sha256').digest()
     return Fernet(base64.urlsafe_b64encode(key))
 
 
-class LinkOffered(Exception):
+class Offered(Exception):
     """Raised before allauth signs anybody in or creates anything.
 
-    `IbercivisAccountLoginView.post` answers with `offer`.
+    `IbercivisAccountLoginView.post` answers with `offer`. The name of its
+    ticket tells the client which question to show.
     """
+    ticket_name = None
+    purpose = None
 
-    def __init__(self, user, claims, sign_out_url, client):
+    def __init__(self, claims, sign_out_url, client, **more):
         super().__init__()
-        pending = {'user': user.pk, 'claims': claims, 'sign_out_url': sign_out_url, 'client': client}
+        pending = {'claims': claims, 'sign_out_url': sign_out_url, 'client': client, **more}
         self.offer = {
-            'link_ticket': _cipher().encrypt(json.dumps(pending).encode()).decode(),
+            self.ticket_name: _cipher(self.purpose).encrypt(json.dumps(pending).encode()).decode(),
             'email': claims['email'],
         }
 
 
-class AcceptLinkSerializer(serializers.Serializer):
-    """The answer to an offer: the ticket, and the version of the wording shown."""
+class LinkOffered(Offered):
+    """An account here holds the address, and can be linked."""
+    ticket_name = 'link_ticket'
+    purpose = 'offer'
 
-    link_ticket = serializers.CharField(write_only=True)
+
+class NewAccountOffered(Offered):
+    """No account here holds the address, so signing in would make one."""
+    ticket_name = 'new_account_ticket'
+    purpose = 'new account'
+
+
+class AnswerSerializer(serializers.Serializer):
+    """The answer to an offer: its ticket, and the version of the wording shown."""
+
     wording = serializers.CharField(write_only=True)
+
+    #: The kind of offer this answers.
+    offered = None
 
     # Read by `IbercivisAccountLoginView.login`, as on a sign-in.
     sign_out_url = None
     # Read by `AcceptIbercivisAccountLinkView.sign_in_client`.
     client = None
 
-    def validate(self, attrs):
+    def current_wording(self):
+        raise NotImplementedError
+
+    def open_ticket(self, attrs):
+        """What the ticket kept, or the refusal."""
         if not linking_is_on():
             raise serializers.ValidationError(ADDRESS_IN_USE)
-        if attrs['wording'] != settings.IBERCIVIS_ACCOUNT_LINK_WORDING:
+        if attrs['wording'] != self.current_wording():
             # The client showed wording this API no longer offers.
             raise serializers.ValidationError({'wording': [_('Incorrect value')]})
+        ticket_name = self.offered.ticket_name
         try:
             pending = json.loads(
-                _cipher().decrypt(attrs['link_ticket'].encode(), ttl=OFFER_LIFETIME),
+                _cipher(self.offered.purpose).decrypt(attrs[ticket_name].encode(), ttl=OFFER_LIFETIME),
             )
         except InvalidToken as refused:
-            raise serializers.ValidationError({'link_ticket': [_('Incorrect value')]}) from refused
+            raise serializers.ValidationError({ticket_name: [_('Incorrect value')]}) from refused
+        self.sign_out_url = pending['sign_out_url']
+        # An offer made before tokens recorded their client has none, and the
+        # request's headers decide instead.
+        self.client = pending.get('client')
+        return pending
 
+    def is_known(self, claims):
+        return SocialAccount.objects.filter(
+            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=claims['sub'],
+        ).exists()
+
+
+class AcceptLinkSerializer(AnswerSerializer):
+    link_ticket = serializers.CharField(write_only=True)
+    offered = LinkOffered
+
+    def current_wording(self):
+        return settings.IBERCIVIS_ACCOUNT_LINK_WORDING
+
+    def validate(self, attrs):
+        pending = self.open_ticket(attrs)
         # Locked, then held to every condition again: the address may have
         # changed hands, or this Ibercivis account linked another account
         # through a second offer, while the step was open.
         claims = pending['claims']
         user = get_user_model().objects.select_for_update().filter(pk=pending['user']).first()
-        known = SocialAccount.objects.filter(
-            provider=settings.IBERCIVIS_ACCOUNT_PROVIDER, uid=claims['sub'],
-        ).exists()
-        if user is None or known or account_to_link(claims) != user:
+        if user is None or self.is_known(claims) or account_to_link(claims) != user:
             raise serializers.ValidationError(ADDRESS_IN_USE)
 
         account = SocialAccount.objects.create(
@@ -131,8 +180,30 @@ class AcceptLinkSerializer(serializers.Serializer):
             uid=claims['sub'], extra_data=claims,
         )
         IbercivisAccountLink.objects.create(account=account, wording=attrs['wording'])
-        self.sign_out_url = pending['sign_out_url']
-        # An offer made before tokens recorded their client has none, and the
-        # request's headers decide instead.
-        self.client = pending.get('client')
         return {'user': user}
+
+
+class AcceptNewAccountSerializer(AnswerSerializer):
+    new_account_ticket = serializers.CharField(write_only=True)
+    offered = NewAccountOffered
+
+    def current_wording(self):
+        return settings.IBERCIVIS_NEW_ACCOUNT_WORDING
+
+    def validate(self, attrs):
+        claims = self.open_ticket(attrs)['claims']
+        # Another account may have taken the address while the step was open.
+        if self.is_known(claims) or account_to_link(claims) is not None:
+            raise serializers.ValidationError(ADDRESS_IN_USE)
+
+        # allauth makes the account, as on a sign-in that asks nothing.
+        request = self.context['request']._request
+        provider = get_adapter().get_provider(request, settings.IBERCIVIS_ACCOUNT_PROVIDER)
+        login = provider.sociallogin_from_response(request, claims)
+        complete_social_login(request, login)
+        if not login.is_existing:
+            raise serializers.ValidationError(_('Incorrect value'))
+        IbercivisAccountLink.objects.create(
+            account=login.account, wording=attrs['wording'], made_the_account=True,
+        )
+        return {'user': login.user}
